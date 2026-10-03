@@ -25,7 +25,7 @@ import {
     serverTimestamp,
     getCol,
     currentDbEnv
-} from './firebase.js?v=62';
+} from './firebase.js?v=70';
 
 let currentUser = null;
 

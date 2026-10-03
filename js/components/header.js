@@ -2,7 +2,7 @@
    GRAN GUITAR - Header & Navigation Controller
    ========================================================================== */
 
-import { openModal } from './modals.js?v=55';
+import { openModal } from './modals.js?v=70';
 
 export function initHeader(onNavigate, onSearch) {
     // Navigation routing listeners
