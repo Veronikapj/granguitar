@@ -16,9 +16,9 @@ import {
     serverTimestamp,
     getCol,
     currentDbEnv 
-} from './firebase.js?v=62';
+} from './firebase.js?v=70';
 
-import { reviewsList as initialReviews, newsArticles as initialArticles } from './data.js?v=55';
+import { reviewsList as initialReviews, newsArticles as initialArticles } from './data.js?v=70';
 
 // Initial Q&A sample items matching authentic Gran Guitar inquiries
 const initialQnA = [

@@ -2,14 +2,14 @@
    GRAN GUITAR - Main Web Application Entry Point (Router & Standalone Item Page)
    ========================================================================== */
 
-import { initHeader } from './components/header.js?v=56';
+import { initHeader } from './components/header.js?v=70';
 import { 
     initPopups, 
     updateCartBadge, 
     renderCartModal, 
     initAuthModal,
     initBoardModals 
-} from './components/modals.js?v=56';
+} from './components/modals.js?v=70';
 import { 
     renderHome, 
     renderAboutCompany, 
@@ -27,10 +27,10 @@ import {
     renderSupportGuitar, 
     renderMyPage,
     attachPageEvents 
-} from './components/pages.js?v=65';
-import { productsData } from './data.js?v=63';
-import { seedInitialDataIfNeeded } from './db.js?v=63';
-import { initAuth } from './auth.js?v=63';
+} from './components/pages.js?v=70';
+import { productsData } from './data.js?v=70';
+import { seedInitialDataIfNeeded } from './db.js?v=70';
+import { initAuth } from './auth.js?v=70';
 
 class GranGuitarApp {
     constructor() {

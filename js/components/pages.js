@@ -2,10 +2,10 @@
    GRAN GUITAR - Page Renderer (Original Assets & Full Detail Gallery Images)
    ========================================================================== */
 
-import { productsData, newsArticles, mediaVideos, sheetMusicList, faqList, reviewsList, guitarKnowledgeList } from '../data.js?v=62';
-import { addToCart, openModal } from './modals.js?v=62';
-import { getReviews, getQnAPosts, getAsRequests, getArticles } from '../db.js?v=62';
-import { getCurrentUser, getUserProfile, updateUserProfile, resetPassword } from '../auth.js?v=62';
+import { productsData, newsArticles, mediaVideos, sheetMusicList, faqList, reviewsList, guitarKnowledgeList } from '../data.js?v=70';
+import { addToCart, openModal } from './modals.js?v=70';
+import { getReviews, getQnAPosts, getAsRequests, getArticles } from '../db.js?v=70';
+import { getCurrentUser, getUserProfile, updateUserProfile, resetPassword } from '../auth.js?v=70';
 
 export function renderHome() {
     return `
