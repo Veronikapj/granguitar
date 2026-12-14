@@ -144,17 +144,25 @@ export function renderAboutLocation() {
                 <span class="section-subtitle">LOCATION & SHOWROOM</span>
                 <h2 class="section-title">오시는 길</h2>
             </div>
-            <div style="background: var(--bg-surface); border: 1px solid var(--border-gold); border-radius: var(--radius-lg); padding: 2rem; text-align: center;">
-                <div style="display: flex; flex-direction: column; gap: 1.5rem; align-items: center;">
-                    <img src="images/local_assets/location_con01.gif" alt="오시는길 약도" style="max-width: 100%; height: auto; border-radius: var(--radius-md); border: 1px solid var(--border-light);">
-                    <img src="images/local_assets/location_con02.gif" alt="오시는길 상세안내" style="max-width: 100%; height: auto; border-radius: var(--radius-md); border: 1px solid var(--border-light);">
+            <div class="loc-wrap">
+                <div class="loc-map">
+                    <iframe title="그랑기타 위치 지도" src="https://maps.google.com/maps?q=37.495165,127.134768&amp;z=17&amp;hl=ko&amp;output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
                 </div>
-                <div style="margin-top: 2rem; background: rgba(0,0,0,0.4); padding: 1.5rem; border-radius: var(--radius-md); border: 1px solid var(--border-light); text-align: left; font-size: 0.95rem; color: var(--text-secondary); line-height: 1.8;">
-                    <p style="color: var(--accent-gold); font-weight: 700; margin-bottom: 0.5rem;">📍 그랑기타 주소 및 대표 연락처</p>
+                <div class="loc-links">
+                    <a href="https://map.naver.com/p/search/${encodeURIComponent('서울특별시 송파구 오금로46길 25')}" target="_blank" rel="noopener">네이버 지도</a>
+                    <a href="https://map.kakao.com/link/map/${encodeURIComponent('그랑기타')},37.495165,127.134768" target="_blank" rel="noopener">카카오맵</a>
+                    <a href="https://www.google.com/maps/search/?api=1&amp;query=37.495165,127.134768" target="_blank" rel="noopener">구글 지도</a>
+                </div>
+                <div class="loc-info">
+                    <p class="loc-info-title">📍 그랑기타 주소 및 대표 연락처</p>
                     <p>• 주소: 서울특별시 송파구 오금로46길 25 일정빌딩 2층 202호</p>
                     <p>• 대표: 황의선</p>
-                    <p>• 전화: 02-3446-9286 (010-6214-4971)</p>
-                    <p>• 이메일: granguitar@naver.com</p>
+                    <p>• 전화: <a href="tel:02-3446-9286">02-3446-9286</a> (<a href="tel:010-6214-4971">010-6214-4971</a>)</p>
+                    <p>• 이메일: <a href="mailto:granguitar@naver.com">granguitar@naver.com</a></p>
+                </div>
+                <div class="loc-imgs">
+                    <img src="images/local_assets/location_con01.gif" alt="오시는길 약도">
+                    <img src="images/local_assets/location_con02.gif" alt="오시는길 상세안내 (대중교통·자가용)">
                 </div>
             </div>
         </div>

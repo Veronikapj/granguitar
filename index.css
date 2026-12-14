@@ -4055,3 +4055,17 @@ dd.sh-sum-total { color: var(--accent-burgundy); }
     .mobile-search input { flex: 1; min-width: 0; padding: 0.55rem 0.7rem; border: 1px solid var(--border-gold); border-radius: 4px; font: inherit; font-size: 16px; background: var(--bg-surface); }
     .mobile-search button { padding: 0 0.9rem; border: 1px solid var(--border-gold); border-radius: 4px; background: var(--bg-subtle); cursor: pointer; }
 }
+
+/* 오시는 길 */
+.loc-wrap { display: grid; gap: 1.2rem; }
+.loc-map { position: relative; aspect-ratio: 4 / 3; border: 1px solid var(--border-gold); border-radius: var(--radius-md, 8px); overflow: hidden; background: var(--bg-subtle); }
+.loc-map iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.loc-links { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.loc-links a { flex: 1 1 auto; padding: 0.6rem 0.9rem; text-align: center; border: 1px solid var(--border-gold); border-radius: 4px; background: var(--bg-surface); color: var(--text-primary); text-decoration: none; font-size: 0.9rem; }
+.loc-info { padding: 1.2rem 1.4rem; border: 1px solid var(--border-light); border-radius: var(--radius-md, 8px); background: var(--bg-subtle); font-size: 0.95rem; color: var(--text-secondary); line-height: 1.8; }
+.loc-info p { margin: 0; }
+.loc-info a { color: inherit; }
+.loc-info-title { color: var(--accent-gold-light); font-weight: 700; margin-bottom: 0.4rem !important; }
+.loc-imgs { display: grid; gap: 1.2rem; justify-items: center; }
+.loc-imgs img { max-width: 100%; height: auto; border: 1px solid var(--border-light); border-radius: var(--radius-md, 8px); }
+@media (min-width: 768px) { .loc-map { aspect-ratio: 16 / 7; } }
