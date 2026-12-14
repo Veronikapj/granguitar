@@ -25,6 +25,7 @@ import {
     renderOrderView,
 } from './components/shop.js?v=71';
 import { renderSearchPage, attachSearchEvents } from './components/search.js?v=71';
+import { renderAdminPage, attachAdminEvents } from './components/admin.js?v=71';
 import { initAuth } from './auth.js?v=71';
 import { BOARDS, ROUTE_TO_BOARD } from './boards.js?v=71';
 import { renderBoardList, renderBoardPost, renderBoardWrite, attachBoardEvents } from './components/board.js?v=71';
@@ -68,7 +69,7 @@ class GranGuitarApp {
             const uid = user?.uid || null;
             if (lastUid !== undefined && uid !== lastUid) {
                 const name = parseRoute(this.currentRoute).name;
-                if (['mypage', 'post', 'write', 'order', 'order_view'].includes(name) || name.startsWith('item_')) {
+                if (['mypage', 'post', 'write', 'order', 'order_view', 'admin', 'cart'].includes(name) || ROUTE_TO_BOARD[name] || name.startsWith('item_')) {
                     this.navigate(this.currentRoute, false);
                 }
             }
@@ -100,7 +101,7 @@ class GranGuitarApp {
             'home', 'about_company', 'about_luthier', 'about_location',
             'product_10', 'product_20', 'product_30', 'product_40', 'product_45', 'product_50',
             'community_faq', 'mypage', 'privacy', 'provision', 'post', 'write',
-            'cart', 'order', 'order_view', 'search'
+            'cart', 'order', 'order_view', 'search', 'admin'
         ];
         const board = ROUTE_TO_BOARD[name];
         if (!board && !name.startsWith('item_') && !staticRoutes.includes(name)) {
@@ -130,7 +131,7 @@ class GranGuitarApp {
                 html = await renderBoardPost(b, params.get('id'));
                 boardContext = { board: b, postId: params.get('id') };
             } else {
-                html = renderBoardWrite(b);
+                html = await renderBoardWrite(b, params);
                 boardContext = { board: b };
             }
             navRoute = BOARDS[b]?.route || 'home';
@@ -163,6 +164,10 @@ class GranGuitarApp {
                     break;
                 case 'order_view':
                     html = await renderOrderView(params);
+                    break;
+                case 'admin':
+                    html = await renderAdminPage(params);
+                    shopEvents = attachAdminEvents;
                     break;
                 case 'search':
                     html = await renderSearchPage(params);

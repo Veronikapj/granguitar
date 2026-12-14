@@ -2,6 +2,11 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // 관리자 계정 (js/admin.js의 ADMIN_UIDS와 같게 유지)
+    function isAdmin() {
+      return request.auth != null && request.auth.uid in ['d2keqiezhJNpjFLEmLVKmgk7tPd2'];
+    }
+
     function isOwner(data) {
       return request.auth != null && data.uid == request.auth.uid;
     }
@@ -26,6 +31,25 @@ service cloud.firestore {
         && d.youtube == null
         && d.date is string && d.date.size() <= 10
         && d.time is string && d.time.size() <= 5
+        && d.createdAt == request.time;
+    }
+
+    // 관리자 글: 모든 게시판, 공지·답글·유튜브 가능, 이름은 '그랑기타'로 고정
+    function validAdminPost(d) {
+      return isAdmin()
+        && d.keys().hasOnly(['board', 'title', 'content', 'author', 'uid', 'secret', 'replyTo', 'youtube', 'notice', 'date', 'time', 'createdAt'])
+        && d.uid == request.auth.uid
+        && d.board in ['news', 'notice', 'concert', 'review', 'qna', 'movie', 'music', 'as', 'guitar']
+        && req(d.title, 200)
+        && str(d.content, 20000)
+        && d.author == '그랑기타'
+        && d.secret is bool
+        && (d.secret == false || d.content == '')
+        && (d.replyTo == null || str(d.replyTo, 100))
+        && (d.youtube == null || (d.youtube is string && d.youtube.size() == 11))
+        && (!('notice' in d) || d.notice == true)
+        && str(d.date, 10)
+        && str(d.time, 5)
         && d.createdAt == request.time;
     }
 
@@ -99,28 +123,33 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/$(col)/$(postId)).data.secret == true;
     }
 
-    // ---- 게시판 (운영) ----
+    // ==== 운영 ====
     match /board_posts/{postId} {
       allow read: if true;
-      allow create: if validNewPost(request.resource.data);
-      allow delete: if isOwner(resource.data);
+      allow create: if validNewPost(request.resource.data) || validAdminPost(request.resource.data);
+      allow delete: if isOwner(resource.data) || isAdmin();
       allow update: if false;
     }
+    // 비밀글 본문: 작성자, 관리자, 그리고 관리자 답글을 받은 원글 작성자(reader)
     match /board_secrets/{postId} {
-      allow read, delete: if isOwner(resource.data);
+      allow read: if isOwner(resource.data) || isAdmin()
+        || (request.auth != null && resource.data.get('reader', null) == request.auth.uid);
+      allow delete: if isOwner(resource.data) || isAdmin();
       allow create: if request.auth != null
-        && request.resource.data.keys().hasOnly(['uid', 'content'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.content is string
         && request.resource.data.content.size() <= 20000
         && get(/databases/$(database)/documents/board_posts/$(postId)).data.uid == request.auth.uid
-        && get(/databases/$(database)/documents/board_posts/$(postId)).data.secret == true;
+        && get(/databases/$(database)/documents/board_posts/$(postId)).data.secret == true
+        && (request.resource.data.keys().hasOnly(['uid', 'content'])
+            || (isAdmin() && request.resource.data.keys().hasOnly(['uid', 'content', 'reader'])
+                && str(request.resource.data.reader, 128)));
       allow update: if false;
     }
     match /board_comments/{commentId} {
       allow read: if true;
       allow create: if validNewComment(request.resource.data);
-      allow delete: if isOwner(resource.data);
+      allow delete: if isOwner(resource.data) || isAdmin();
       allow update: if false;
     }
     match /post_views/{postId} {
@@ -134,29 +163,103 @@ service cloud.firestore {
         && request.resource.data.count == resource.data.count + 1;
       allow delete: if false;
     }
+    // 관리자가 숨긴 원본(옮겨 온) 글
+    match /hidden_posts/{postId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
 
-    // ---- 게시판 (개발) ----
+    // 주문 문서 id(무작위 20자)가 곧 주문 조회 열쇠다: 한 건 읽기는 열어 두고, 목록은 본인(관리자는 전체)만.
+    match /orders/{orderId} {
+      allow get: if true;
+      allow list: if isAdmin() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow create: if validNewOrder(request.resource.data);
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'trackingNo', 'updatedAt'])
+        && request.resource.data.status in ['입금대기', '입금확인', '배송중', '배송완료', '주문취소']
+        && str(request.resource.data.get('trackingNo', ''), 50);
+      allow delete: if false;
+    }
+    // 관리자 메모 (고객이 볼 수 없게 주문 문서와 따로 둔다)
+    match /order_notes/{orderId} {
+      allow read, write: if isAdmin();
+    }
+    match /item_posts/{postId} {
+      allow read: if true;
+      allow create: if validNewItemPost(request.resource.data);
+      allow delete: if isOwner(resource.data) || isAdmin();
+      // 관리자 답변. 비밀 문의의 답변 본문은 item_secrets에만 둔다.
+      allow update: if isAdmin()
+        && resource.data.type == 'qa'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer', 'answered', 'answeredAt'])
+        && request.resource.data.answered == true
+        && str(request.resource.data.answeredAt, 10)
+        && (resource.data.secret == false
+            ? req(request.resource.data.answer, 5000)
+            : !('answer' in request.resource.data));
+    }
+    match /item_secrets/{postId} {
+      allow read: if isOwner(resource.data) || isAdmin();
+      allow delete: if isOwner(resource.data) || isAdmin();
+      allow create: if validNewItemSecret('item_posts', postId);
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer'])
+        && req(request.resource.data.answer, 5000);
+    }
+
+    // 회원 프로필: 본인과 관리자만 읽는다.
+    match /users/{userId} {
+      allow read: if (request.auth != null && request.auth.uid == userId) || isAdmin();
+      allow create, update: if request.auth != null && request.auth.uid == userId
+        && (resource == null ? request.resource.data.keys() : request.resource.data.diff(resource.data).affectedKeys())
+             .hasOnly(['uid', 'name', 'email', 'phone', 'photoURL', 'provider', 'lastLoginAt', 'createdAt', 'updatedAt'])
+        && str(request.resource.data.get('name', ''), 50)
+        && str(request.resource.data.get('phone', ''), 20)
+        && str(request.resource.data.get('email', ''), 100);
+      allow delete: if false;
+    }
+    // 아이디 찾기: 문서 id = sha256(이름|전화번호), 값은 가린 이메일. 한 건 읽기만 되고 목록은 안 된다.
+    match /id_lookup/{key} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['accounts'])
+        && request.resource.data.accounts.keys().hasOnly([request.auth.uid])
+        && str(request.resource.data.accounts[request.auth.uid], 100);
+      allow update: if request.auth != null
+        && request.resource.data.keys().hasOnly(['accounts'])
+        && request.resource.data.accounts.diff(resource.data.accounts).affectedKeys().hasOnly([request.auth.uid])
+        && str(request.resource.data.accounts[request.auth.uid], 100);
+      allow delete: if false;
+    }
+
+    // ==== 개발 ====
     match /dev_board_posts/{postId} {
       allow read: if true;
-      allow create: if validNewPost(request.resource.data);
-      allow delete: if isOwner(resource.data);
+      allow create: if validNewPost(request.resource.data) || validAdminPost(request.resource.data);
+      allow delete: if isOwner(resource.data) || isAdmin();
       allow update: if false;
     }
+    // 비밀글 본문: 작성자, 관리자, 그리고 관리자 답글을 받은 원글 작성자(reader)
     match /dev_board_secrets/{postId} {
-      allow read, delete: if isOwner(resource.data);
+      allow read: if isOwner(resource.data) || isAdmin()
+        || (request.auth != null && resource.data.get('reader', null) == request.auth.uid);
+      allow delete: if isOwner(resource.data) || isAdmin();
       allow create: if request.auth != null
-        && request.resource.data.keys().hasOnly(['uid', 'content'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.content is string
         && request.resource.data.content.size() <= 20000
         && get(/databases/$(database)/documents/dev_board_posts/$(postId)).data.uid == request.auth.uid
-        && get(/databases/$(database)/documents/dev_board_posts/$(postId)).data.secret == true;
+        && get(/databases/$(database)/documents/dev_board_posts/$(postId)).data.secret == true
+        && (request.resource.data.keys().hasOnly(['uid', 'content'])
+            || (isAdmin() && request.resource.data.keys().hasOnly(['uid', 'content', 'reader'])
+                && str(request.resource.data.reader, 128)));
       allow update: if false;
     }
     match /dev_board_comments/{commentId} {
       allow read: if true;
       allow create: if validNewComment(request.resource.data);
-      allow delete: if isOwner(resource.data);
+      allow delete: if isOwner(resource.data) || isAdmin();
       allow update: if false;
     }
     match /dev_post_views/{postId} {
@@ -170,53 +273,74 @@ service cloud.firestore {
         && request.resource.data.count == resource.data.count + 1;
       allow delete: if false;
     }
-
-    // ---- 쇼핑몰 (운영) ----
-    // 주문 문서 id(무작위 20자)가 곧 주문 조회 열쇠다: 한 건 읽기는 열어 두고, 목록은 본인 것만.
-    match /orders/{orderId} {
-      allow get: if true;
-      allow list: if request.auth != null && resource.data.uid == request.auth.uid;
-      allow create: if validNewOrder(request.resource.data);
-      allow update, delete: if false;
-    }
-    match /item_posts/{postId} {
+    // 관리자가 숨긴 원본(옮겨 온) 글
+    match /dev_hidden_posts/{postId} {
       allow read: if true;
-      allow create: if validNewItemPost(request.resource.data);
-      allow delete: if isOwner(resource.data);
-      allow update: if false;
-    }
-    match /item_secrets/{postId} {
-      allow read, delete: if isOwner(resource.data);
-      allow create: if validNewItemSecret('item_posts', postId);
-      allow update: if false;
+      allow write: if isAdmin();
     }
 
-    // ---- 쇼핑몰 (개발) ----
-    // 주문 문서 id(무작위 20자)가 곧 주문 조회 열쇠다: 한 건 읽기는 열어 두고, 목록은 본인 것만.
+    // 주문 문서 id(무작위 20자)가 곧 주문 조회 열쇠다: 한 건 읽기는 열어 두고, 목록은 본인(관리자는 전체)만.
     match /dev_orders/{orderId} {
       allow get: if true;
-      allow list: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow list: if isAdmin() || (request.auth != null && resource.data.uid == request.auth.uid);
       allow create: if validNewOrder(request.resource.data);
-      allow update, delete: if false;
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'trackingNo', 'updatedAt'])
+        && request.resource.data.status in ['입금대기', '입금확인', '배송중', '배송완료', '주문취소']
+        && str(request.resource.data.get('trackingNo', ''), 50);
+      allow delete: if false;
+    }
+    // 관리자 메모 (고객이 볼 수 없게 주문 문서와 따로 둔다)
+    match /dev_order_notes/{orderId} {
+      allow read, write: if isAdmin();
     }
     match /dev_item_posts/{postId} {
       allow read: if true;
       allow create: if validNewItemPost(request.resource.data);
-      allow delete: if isOwner(resource.data);
-      allow update: if false;
+      allow delete: if isOwner(resource.data) || isAdmin();
+      // 관리자 답변. 비밀 문의의 답변 본문은 item_secrets에만 둔다.
+      allow update: if isAdmin()
+        && resource.data.type == 'qa'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer', 'answered', 'answeredAt'])
+        && request.resource.data.answered == true
+        && str(request.resource.data.answeredAt, 10)
+        && (resource.data.secret == false
+            ? req(request.resource.data.answer, 5000)
+            : !('answer' in request.resource.data));
     }
     match /dev_item_secrets/{postId} {
-      allow read, delete: if isOwner(resource.data);
+      allow read: if isOwner(resource.data) || isAdmin();
+      allow delete: if isOwner(resource.data) || isAdmin();
       allow create: if validNewItemSecret('dev_item_posts', postId);
-      allow update: if false;
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer'])
+        && req(request.resource.data.answer, 5000);
     }
 
-    // ---- 회원 프로필 (기존 규칙 유지: 회원 등급 작업에서 정리 예정) ----
-    match /users/{userId} {
-      allow read, write: if true;
-    }
+    // 회원 프로필: 본인과 관리자만 읽는다.
     match /dev_users/{userId} {
-      allow read, write: if true;
+      allow read: if (request.auth != null && request.auth.uid == userId) || isAdmin();
+      allow create, update: if request.auth != null && request.auth.uid == userId
+        && (resource == null ? request.resource.data.keys() : request.resource.data.diff(resource.data).affectedKeys())
+             .hasOnly(['uid', 'name', 'email', 'phone', 'photoURL', 'provider', 'lastLoginAt', 'createdAt', 'updatedAt'])
+        && str(request.resource.data.get('name', ''), 50)
+        && str(request.resource.data.get('phone', ''), 20)
+        && str(request.resource.data.get('email', ''), 100);
+      allow delete: if false;
+    }
+    // 아이디 찾기: 문서 id = sha256(이름|전화번호), 값은 가린 이메일. 한 건 읽기만 되고 목록은 안 된다.
+    match /dev_id_lookup/{key} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['accounts'])
+        && request.resource.data.accounts.keys().hasOnly([request.auth.uid])
+        && str(request.resource.data.accounts[request.auth.uid], 100);
+      allow update: if request.auth != null
+        && request.resource.data.keys().hasOnly(['accounts'])
+        && request.resource.data.accounts.diff(resource.data.accounts).affectedKeys().hasOnly([request.auth.uid])
+        && str(request.resource.data.accounts[request.auth.uid], 100);
+      allow delete: if false;
     }
 
     // ---- 이전 게시판 컬렉션: 더 이상 쓰지 않으므로 쓰기 차단 ----

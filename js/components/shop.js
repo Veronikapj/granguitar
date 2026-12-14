@@ -27,6 +27,7 @@ import {
     loadItemSecret,
 } from '../shop.js?v=71';
 import { getCurrentUser } from '../auth.js?v=71';
+import { isAdmin, answerItemQa, deleteItemPostAsAdmin } from '../admin.js?v=71';
 import { openModal } from './modals.js?v=71';
 import { escapeHtml, textToHtml, buildRoute } from '../utils.js?v=71';
 
@@ -165,7 +166,7 @@ function renderReviews(item, extra, user) {
                 ${all.map(r => `
                     <li>
                         <div class="bd-cmt-meta">${stars(r.score)} <strong>${escapeHtml(r.author)}</strong> <span>${escapeHtml(r.date)}</span>
-                            ${r.source === 'new' && user?.uid === r.uid ? `<button type="button" class="bd-link-btn" data-item-del="${escapeHtml(r.id)}">삭제</button>` : ''}</div>
+                            ${r.source === 'new' && (user?.uid === r.uid || isAdmin(user)) ? `<button type="button" class="bd-link-btn" data-item-del="${escapeHtml(r.id)}">삭제</button>` : ''}</div>
                         ${r.title ? `<p class="sh-post-title">${escapeHtml(r.title)}</p>` : ''}
                         <p class="bd-cmt-body">${textToHtml(r.content)}</p>
                     </li>`).join('')}
@@ -186,8 +187,9 @@ function renderReviews(item, extra, user) {
 }
 
 function renderQa(item, extra, user) {
+    const admin = isAdmin(user);
     const archived = (item.qa || []).map(q => ({ ...q, source: 'archive' }));
-    const all = [...extra.map(q => ({ ...q, source: 'new', status: q.answer ? '답변완료' : '답변대기' })), ...archived];
+    const all = [...extra.map(q => ({ ...q, source: 'new', status: q.answer || q.answered ? '답변완료' : '답변대기' })), ...archived];
     return `
         <section id="sh-tab-qa" class="sh-section">
             <h3 class="bd-section-title">상품문의 <span>${all.length}</span></h3>
@@ -205,7 +207,12 @@ function renderQa(item, extra, user) {
                                     ? '<p class="bd-secret-msg">🔒 비밀글입니다. 작성자 본인만 볼 수 있습니다.</p>'
                                     : `<p><strong>Q.</strong> ${textToHtml(q.question || q.content || '')}</p>
                                        ${q.answer ? `<p class="sh-qa-answer"><strong>A.</strong> ${textToHtml(q.answer)}</p>` : ''}`}
-                                ${q.source === 'new' && user?.uid === q.uid ? `<button type="button" class="bd-link-btn" data-item-del="${escapeHtml(q.id)}">삭제</button>` : ''}
+                                ${q.source === 'new' && admin ? `
+                                    <form class="sh-answer-form" data-item-answer="${escapeHtml(q.id)}">
+                                        <label>${q.answer || q.answered ? '답변 고치기' : '답변 달기'}<textarea name="answer" rows="3" maxlength="5000" required>${escapeHtml(q.answer || '')}</textarea></label>
+                                        <button type="submit" class="btn-board-primary">답변 저장</button>
+                                    </form>` : ''}
+                                ${q.source === 'new' && (user?.uid === q.uid || admin) ? `<button type="button" class="bd-link-btn" data-item-del="${escapeHtml(q.id)}">삭제</button>` : ''}
                             </div>
                         </details>
                     </li>`).join('')}
@@ -427,20 +434,39 @@ export function attachItemEvents(root, navigate) {
         const [r, q] = await Promise.all([getItemPosts(itemId, 'review'), getItemPosts(itemId, 'qa')]);
         const post = [...r, ...q].find(p => p.id === id);
         if (!post) return;
-        const res = await deleteItemPost(post, getCurrentUser());
+        const user = getCurrentUser();
+        const res = isAdmin(user) && user.uid !== post.uid ? await deleteItemPostAsAdmin(post) : await deleteItemPost(post, user);
         if (res.success) navigate(itemRoute(itemId), { replace: true });
         else alert(res.error);
     }));
 
-    // 내 비밀 문의는 펼칠 때 본문을 불러온다
+    // 관리자 답변
+    page.querySelectorAll('[data-item-answer]').forEach(f => f.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = f.getAttribute('data-item-answer');
+        const post = (await getItemPosts(itemId, 'qa')).find(p => p.id === id);
+        if (!post) return;
+        const btn = f.querySelector('button');
+        btn.disabled = true;
+        const res = await answerItemQa(post, f.answer.value);
+        btn.disabled = false;
+        if (res.success) navigate(itemRoute(itemId), { replace: true });
+        else alert(res.error);
+    }));
+
+    // 내 비밀 문의(관리자는 모든 비밀 문의)는 펼칠 때 본문을 불러온다
     page.querySelectorAll('[data-item-secret]').forEach(box => {
         box.closest('details')?.addEventListener('toggle', async function onToggle(ev) {
             if (!ev.target.open) return;
             ev.target.removeEventListener('toggle', onToggle);
             const id = box.getAttribute('data-item-secret');
             const post = (await getItemPosts(itemId, 'qa')).find(p => p.id === id);
-            const text = post ? await loadItemSecret(post, getCurrentUser()) : null;
-            if (text !== null) box.querySelector('.bd-secret-msg').outerHTML = `<p><strong>Q.</strong> ${textToHtml(text)}</p>`;
+            const secret = post ? await loadItemSecret(post, getCurrentUser()) : null;
+            if (!secret) return;
+            box.querySelector('.bd-secret-msg').outerHTML = `<p><strong>Q.</strong> ${textToHtml(secret.content)}</p>`
+                + (secret.answer ? `<p class="sh-qa-answer"><strong>A.</strong> ${textToHtml(secret.answer)}</p>` : '');
+            const ta = box.querySelector('[data-item-answer] textarea');
+            if (ta && secret.answer) ta.value = secret.answer;
         });
     });
 }
@@ -709,6 +735,7 @@ export async function renderOrderView(params) {
             <section class="sh-section sh-order-box">
                 <p>주문번호 <strong>${escapeHtml(order.orderNo)}</strong> · ${escapeHtml(order.date)}</p>
                 <p>주문상태 <strong class="sh-status">${escapeHtml(order.status)}</strong></p>
+                ${order.trackingNo ? `<p>송장번호 <strong>${escapeHtml(order.trackingNo)}</strong></p>` : ''}
                 ${order.status === '입금대기' ? `
                     <p>결제금액 <strong>${formatWon(order.total)}</strong>을 입금해 주시면 확인 후 발송해 드립니다.</p>
                     ${bankInfo()}` : ''}
