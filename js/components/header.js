@@ -71,6 +71,21 @@ export function initHeader(onNavigate, onSearch) {
     const mobileNavBtn = document.getElementById('btn-mobile-nav');
     const navMenu = document.getElementById('navigation');
 
+    // 모바일 메뉴 안 검색창
+    const mobileSearch = document.getElementById('mobile-search-form');
+    mobileSearch?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const query = mobileSearch.q.value.trim();
+        if (query.length < 2) {
+            alert('검색어는 두 글자 이상 입력해 주세요.');
+            return;
+        }
+        navMenu?.classList.remove('mobile-open');
+        if (mobileNavBtn) mobileNavBtn.textContent = '☰';
+        mobileSearch.q.blur();
+        onSearch(query);
+    });
+
     if (mobileNavBtn && navMenu) {
         mobileNavBtn.addEventListener('click', () => {
             navMenu.classList.toggle('mobile-open');

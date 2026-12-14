@@ -53,7 +53,7 @@ function itemRoute(id) {
     return `item_${id}`;
 }
 
-function productCard(item) {
+export function productCard(item) {
     const r = escapeHtml(itemRoute(item.id));
     return `
         <li class="sh-card">
@@ -738,27 +738,3 @@ export async function renderOrderView(params) {
         </div>`;
 }
 
-// --------------------------------------------------------------------------
-// 상품 검색 (상단 검색창)
-// --------------------------------------------------------------------------
-export async function renderSearchPage(q) {
-    let catalog;
-    try { catalog = await loadCatalog(); } catch { return loadError(); }
-    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const text = html => String(html || '').replace(/<[^>]*>/g, ' ');
-    const hits = words.length ? Object.values(catalog.items).filter(it => {
-        const hay = `${it.name} ${it.subtitle || ''} ${text(it.description)}`.toLowerCase();
-        return words.every(w => hay.includes(w));
-    }) : [];
-    return `
-        <div class="board-container sh-list-page">
-            <div class="bd-head">
-                ${breadcrumb([{ label: '검색' }])}
-                <h2 class="bd-title">'${escapeHtml(q)}' 검색 결과</h2>
-            </div>
-            <p class="bd-total">상품 <strong>${hits.length}</strong>개</p>
-            ${hits.length ? `<ul class="sh-grid">${hits.map(productCard).join('')}</ul>` : `
-                <p class="bd-empty">검색어와 일치하는 상품이 없습니다.</p>
-                <p class="bd-center"><a href="#product_10" data-route="product_10" class="btn-board-primary">상품 목록 보기</a></p>`}
-        </div>`;
-}
