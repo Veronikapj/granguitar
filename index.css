@@ -3886,3 +3886,137 @@ summary::-moz-list-bullet {
 @media (min-width: 1024px) {
     .bd-movie { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* ==========================================================================
+   쇼핑몰 (sh-) — 상품 목록 / 상세 / 장바구니 / 주문
+   ========================================================================== */
+.sh-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.8rem 0 1rem; }
+.sh-chip {
+    padding: 0.35rem 0.75rem; border: 1px solid var(--border-gold); border-radius: 999px;
+    font-size: 0.82rem; color: var(--text-secondary); background: var(--bg-surface); text-decoration: none;
+}
+.sh-chip.active { background: var(--accent-wood); border-color: var(--accent-wood); color: #fff; }
+
+.sh-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1rem 0.8rem; }
+.sh-card { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.sh-card-img {
+    position: relative; display: block; aspect-ratio: 1 / 1; overflow: hidden;
+    background: var(--bg-subtle); border: 1px solid var(--border-light); border-radius: 6px;
+}
+.sh-card-img img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.3s; }
+.sh-card-img:hover img { transform: scale(1.04); }
+.sh-card-img .bd-noimg { display: flex; height: 100%; align-items: center; justify-content: center; }
+.sh-soldout-badge {
+    position: absolute; top: 0.5rem; left: 0.5rem; padding: 0.15rem 0.5rem;
+    background: rgba(30, 23, 17, 0.8); color: #fff; font-size: 0.75rem; border-radius: 3px;
+}
+.sh-card-name { font-weight: 600; color: var(--text-primary); text-decoration: none; font-size: 0.92rem; line-height: 1.35; margin-top: 0.3rem; }
+.sh-card-sub { margin: 0; font-size: 0.8rem; color: var(--text-muted); }
+.sh-card-price { color: var(--accent-burgundy); font-size: 0.95rem; }
+
+/* 상세 */
+.sh-item-top { display: grid; gap: 1.5rem; margin: 1rem 0 1.5rem; }
+.sh-gallery-main { aspect-ratio: 1 / 1; background: var(--bg-subtle); border: 1px solid var(--border-light); border-radius: 6px; overflow: hidden; }
+.sh-gallery-main img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.sh-thumbs { display: flex; gap: 0.4rem; margin-top: 0.5rem; overflow-x: auto; }
+.sh-thumb { flex: 0 0 64px; height: 64px; padding: 0; border: 1px solid var(--border-light); border-radius: 4px; background: none; cursor: pointer; opacity: 0.65; overflow: hidden; }
+.sh-thumb.active { border: 2px solid var(--accent-gold); opacity: 1; }
+.sh-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.sh-item-name { font-size: 1.35rem; margin: 0 0 0.3rem; color: var(--text-primary); }
+.sh-item-sub { margin: 0 0 0.8rem; color: var(--text-muted); }
+.sh-info { display: grid; grid-template-columns: 6.5rem 1fr; gap: 0.45rem 0.6rem; margin: 0 0 1rem; padding: 0.9rem 0; border-top: 2px solid var(--accent-wood); border-bottom: 1px solid var(--border-light); font-size: 0.9rem; }
+.sh-info dt { color: var(--text-muted); }
+.sh-info dd { margin: 0; color: var(--text-primary); }
+.sh-price { font-weight: 700; color: var(--accent-burgundy) !important; font-size: 1.1rem; }
+.sh-options { display: grid; gap: 0.6rem; margin-bottom: 0.8rem; }
+.sh-opt { display: grid; gap: 0.25rem; font-size: 0.88rem; color: var(--text-secondary); }
+.sh-opt select, .sh-order-form input:not([type="checkbox"]):not([type="radio"]), .sh-write input, .sh-write textarea, .sh-write select {
+    width: 100%; padding: 0.6rem 0.7rem; border: 1px solid var(--border-gold); border-radius: 4px;
+    background: var(--bg-surface); font: inherit; font-size: 16px; color: var(--text-primary); box-sizing: border-box;
+}
+.sh-opt select:disabled { background: var(--bg-subtle); color: var(--text-muted); }
+.sh-qty { display: flex; align-items: center; justify-content: space-between; font-size: 0.88rem; color: var(--text-secondary); margin-bottom: 0.8rem; }
+.sh-qty-box { display: inline-flex; border: 1px solid var(--border-gold); border-radius: 4px; overflow: hidden; }
+.sh-qty-box button { width: 2.2rem; border: 0; background: var(--bg-subtle); font-size: 1.1rem; cursor: pointer; color: var(--text-primary); }
+.sh-qty-box input { width: 3rem; border: 0; text-align: center; font: inherit; font-size: 16px; -moz-appearance: textfield; }
+.sh-qty-box input::-webkit-inner-spin-button, .sh-qty-box input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.sh-total { display: flex; justify-content: space-between; align-items: baseline; margin: 0.4rem 0 0.6rem; padding-top: 0.8rem; border-top: 1px solid var(--border-light); }
+.sh-total strong { font-size: 1.3rem; color: var(--accent-burgundy); }
+.sh-buy-msg { min-height: 1.2em; margin: 0 0 0.5rem; color: var(--accent-burgundy); font-size: 0.85rem; }
+.sh-buy-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.sh-buy-actions > * { padding: 0.8rem; font-size: 1rem; justify-content: center; text-align: center; }
+.sh-soldout-msg { padding: 1rem; text-align: center; background: var(--bg-subtle); color: var(--accent-burgundy); border-radius: 4px; }
+
+.sh-tabs {
+    position: sticky; top: 0; z-index: 5; display: flex; overflow-x: auto; margin: 1.5rem 0 0;
+    background: var(--bg-surface); border-bottom: 2px solid var(--accent-wood);
+}
+.sh-tabs a { flex: 1 0 auto; padding: 0.75rem 0.9rem; text-align: center; white-space: nowrap; font-size: 0.88rem; color: var(--text-secondary); text-decoration: none; }
+.sh-tabs a:hover { color: var(--accent-gold); }
+.sh-section { padding: 1.5rem 0; border-bottom: 1px solid var(--border-light); scroll-margin-top: 3.5rem; }
+.sh-desc img { max-width: 100%; height: auto; }
+.sh-spec img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.sh-notes { margin: 0 0 1rem; padding-left: 1.1rem; font-size: 0.88rem; color: var(--text-secondary); line-height: 1.7; }
+.sh-note { font-size: 0.82rem; color: var(--text-muted); line-height: 1.6; }
+.sh-stars { color: var(--accent-gold); letter-spacing: 1px; }
+.sh-posts { list-style: none; margin: 0 0 1rem; padding: 0; }
+.sh-posts > li { padding: 0.8rem 0; border-bottom: 1px solid var(--border-light); }
+.sh-post-title { font-weight: 600; margin: 0.3rem 0 0; }
+.sh-qa summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; cursor: pointer; list-style: none; }
+.sh-qa summary::-webkit-details-marker { display: none; }
+.sh-qa-status { font-size: 0.75rem; padding: 0.1rem 0.45rem; border-radius: 3px; background: var(--bg-subtle); color: var(--text-muted); }
+.sh-qa-status.done { background: var(--accent-wood); color: #fff; }
+.sh-qa-title { flex: 1 1 12rem; color: var(--text-primary); }
+.sh-qa-meta { font-size: 0.78rem; color: var(--text-muted); }
+.sh-qa-body { margin-top: 0.6rem; padding: 0.8rem; background: var(--bg-subtle); border-radius: 4px; font-size: 0.9rem; }
+.sh-qa-answer { margin-top: 0.6rem; padding-top: 0.6rem; border-top: 1px dashed var(--border-gold); }
+.sh-write summary { display: inline-flex; cursor: pointer; list-style: none; }
+.sh-write summary::-webkit-details-marker { display: none; }
+.sh-write form { display: grid; gap: 0.6rem; margin-top: 0.8rem; }
+.sh-write label { display: grid; gap: 0.25rem; font-size: 0.88rem; }
+.sh-write label.bd-check { display: flex; }
+
+/* 장바구니 */
+.sh-cart { list-style: none; margin: 1rem 0; padding: 0; border-top: 2px solid var(--accent-wood); }
+.sh-cart-line { position: relative; display: grid; grid-template-columns: 76px 1fr; gap: 0.8rem; padding: 0.9rem 2rem 0.9rem 0; border-bottom: 1px solid var(--border-light); }
+.sh-cart-img { display: block; width: 76px; height: 76px; border-radius: 4px; overflow: hidden; background: var(--bg-subtle); }
+.sh-cart-img img { width: 100%; height: 100%; object-fit: cover; }
+.sh-cart-info { min-width: 0; }
+.sh-cart-name { font-weight: 600; color: var(--text-primary); text-decoration: none; }
+.sh-cart-opt { margin: 0.2rem 0 0; font-size: 0.8rem; color: var(--text-muted); }
+.sh-cart-warn { margin: 0.3rem 0 0; font-size: 0.82rem; color: var(--accent-burgundy); }
+.sh-cart-problem .sh-cart-img, .sh-cart-problem .sh-cart-name { opacity: 0.5; }
+.sh-cart-row { display: flex; justify-content: space-between; align-items: center; margin-top: 0.5rem; }
+.sh-cart-del { position: absolute; top: 0.8rem; right: 0; width: 1.8rem; height: 1.8rem; border: 0; background: none; color: var(--text-muted); cursor: pointer; font-size: 1rem; }
+.sh-sum { display: grid; grid-template-columns: 1fr auto; gap: 0.4rem; margin: 1rem 0 0.5rem; padding: 1rem; background: var(--bg-subtle); border-radius: 4px; font-size: 0.92rem; }
+.sh-sum dd { margin: 0; text-align: right; }
+.sh-sum .sh-sum-total { font-weight: 700; font-size: 1.05rem; padding-top: 0.4rem; border-top: 1px solid var(--border-gold); }
+dd.sh-sum-total { color: var(--accent-burgundy); }
+.is-disabled { opacity: 0.45; }
+
+/* 주문서 */
+.sh-order-items { list-style: none; margin: 0; padding: 0; }
+.sh-order-items li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.5rem 0; border-bottom: 1px dashed var(--border-light); font-size: 0.9rem; }
+.sh-order-items small { color: var(--text-muted); }
+.sh-order-form fieldset { border: 0; padding: 0; margin: 1.5rem 0 0; display: grid; gap: 0.7rem; }
+.sh-order-form legend { margin-bottom: 0.6rem; }
+.sh-order-form label:not(.bd-check) { display: grid; gap: 0.25rem; font-size: 0.88rem; color: var(--text-secondary); }
+.sh-order-form input[readonly] { background: var(--bg-subtle); }
+.sh-zip { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; align-items: end; }
+.sh-zip-layer { position: relative; height: 460px; border: 1px solid var(--border-gold); }
+.sh-zip-close { position: absolute; top: -2rem; right: 0; }
+.sh-agree { margin: 1.5rem 0 0.5rem; font-size: 0.88rem; line-height: 1.6; }
+.sh-order-submit { width: 100%; padding: 0.95rem; font-size: 1.05rem; justify-content: center; }
+.sh-order-box p { margin: 0.3rem 0; }
+.sh-status { color: var(--accent-burgundy); }
+
+@media (min-width: 768px) {
+    .sh-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.8rem 1.2rem; }
+    .sh-item-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2.5rem; }
+    .sh-cart-line { grid-template-columns: 96px 1fr; }
+    .sh-cart-img { width: 96px; height: 96px; }
+    .sh-order-page, .sh-cart-page, .sh-order-view { max-width: 760px; margin-left: auto; margin-right: auto; }
+}
+@media (min-width: 1024px) {
+    .sh-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

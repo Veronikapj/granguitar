@@ -20,8 +20,8 @@ import {
     serverTimestamp,
     increment,
     getCol
-} from './firebase.js?v=70';
-import { formatDate } from './utils.js?v=70';
+} from './firebase.js?v=71';
+import { formatDate } from './utils.js?v=71';
 
 // --------------------------------------------------------------------------
 // 게시판 설정 (원본 사이트 메뉴/스킨 기준)

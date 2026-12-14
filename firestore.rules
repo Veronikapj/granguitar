@@ -41,6 +41,64 @@ service cloud.firestore {
         && d.createdAt == request.time;
     }
 
+    function str(v, max) {
+      return v is string && v.size() <= max;
+    }
+    function req(v, max) {
+      return str(v, max) && v.size() > 0;
+    }
+
+    // 무통장입금 주문. 금액은 관리자가 입금 확인 때 다시 본다.
+    function validNewOrder(d) {
+      return d.keys().hasOnly(['orderNo', 'uid', 'status', 'payMethod', 'items', 'subtotal', 'shipping', 'total',
+                               'buyer', 'receiver', 'depositor', 'date', 'createdAt'])
+        && (d.uid == null || (request.auth != null && d.uid == request.auth.uid))
+        && req(d.orderNo, 20)
+        && d.status == '입금대기'
+        && d.payMethod == 'bank'
+        && d.items is list && d.items.size() > 0 && d.items.size() <= 50
+        && d.subtotal is int && d.subtotal > 0
+        && d.shipping in [0, 2000, 2500]
+        && d.total is int && d.total == d.subtotal + d.shipping
+        && d.buyer.keys().hasOnly(['name', 'phone', 'email'])
+        && req(d.buyer.name, 30) && req(d.buyer.phone, 20) && str(d.buyer.email, 100)
+        && d.receiver.keys().hasOnly(['name', 'phone', 'zip', 'address1', 'address2', 'memo'])
+        && req(d.receiver.name, 30) && req(d.receiver.phone, 20) && req(d.receiver.zip, 10)
+        && req(d.receiver.address1, 200) && req(d.receiver.address2, 200) && str(d.receiver.memo, 300)
+        && str(d.depositor, 30)
+        && str(d.date, 10)
+        && d.createdAt == request.time;
+    }
+
+    // 상품 사용후기(review) / 상품문의(qa)
+    function validNewItemPost(d) {
+      return request.auth != null
+        && d.keys().hasOnly(['itemId', 'type', 'title', 'content', 'author', 'uid', 'secret', 'score', 'date', 'time', 'createdAt'])
+        && d.uid == request.auth.uid
+        && req(d.itemId, 20)
+        && d.type in ['qa', 'review']
+        && req(d.title, 200)
+        && str(d.content, 5000)
+        && allowedAuthor(d.author)
+        && d.secret is bool
+        && (d.secret == false || (d.type == 'qa' && d.content == ''))
+        && d.score is int
+        && ((d.type == 'review' && d.score >= 1 && d.score <= 5) || (d.type == 'qa' && d.score == 0))
+        && (d.type == 'qa' || d.content.size() > 0)
+        && str(d.date, 10)
+        && str(d.time, 5)
+        && d.createdAt == request.time;
+    }
+
+    function validNewItemSecret(col, postId) {
+      return request.auth != null
+        && request.resource.data.keys().hasOnly(['uid', 'content'])
+        && request.resource.data.uid == request.auth.uid
+        && req(request.resource.data.content, 5000)
+        && get(/databases/$(database)/documents/$(col)/$(postId)).data.uid == request.auth.uid
+        && get(/databases/$(database)/documents/$(col)/$(postId)).data.secret == true;
+    }
+
     // ---- 게시판 (운영) ----
     match /board_posts/{postId} {
       allow read: if true;
@@ -111,6 +169,46 @@ service cloud.firestore {
         && request.resource.data.board == resource.data.board
         && request.resource.data.count == resource.data.count + 1;
       allow delete: if false;
+    }
+
+    // ---- 쇼핑몰 (운영) ----
+    // 주문 문서 id(무작위 20자)가 곧 주문 조회 열쇠다: 한 건 읽기는 열어 두고, 목록은 본인 것만.
+    match /orders/{orderId} {
+      allow get: if true;
+      allow list: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow create: if validNewOrder(request.resource.data);
+      allow update, delete: if false;
+    }
+    match /item_posts/{postId} {
+      allow read: if true;
+      allow create: if validNewItemPost(request.resource.data);
+      allow delete: if isOwner(resource.data);
+      allow update: if false;
+    }
+    match /item_secrets/{postId} {
+      allow read, delete: if isOwner(resource.data);
+      allow create: if validNewItemSecret('item_posts', postId);
+      allow update: if false;
+    }
+
+    // ---- 쇼핑몰 (개발) ----
+    // 주문 문서 id(무작위 20자)가 곧 주문 조회 열쇠다: 한 건 읽기는 열어 두고, 목록은 본인 것만.
+    match /dev_orders/{orderId} {
+      allow get: if true;
+      allow list: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow create: if validNewOrder(request.resource.data);
+      allow update, delete: if false;
+    }
+    match /dev_item_posts/{postId} {
+      allow read: if true;
+      allow create: if validNewItemPost(request.resource.data);
+      allow delete: if isOwner(resource.data);
+      allow update: if false;
+    }
+    match /dev_item_secrets/{postId} {
+      allow read, delete: if isOwner(resource.data);
+      allow create: if validNewItemSecret('dev_item_posts', postId);
+      allow update: if false;
     }
 
     // ---- 회원 프로필 (기존 규칙 유지: 회원 등급 작업에서 정리 예정) ----
