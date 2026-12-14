@@ -2,9 +2,11 @@
    GRAN GUITAR - Page Renderer (Original Assets & Full Detail Gallery Images)
    ========================================================================== */
 
-import { productsData, newsArticles, mediaVideos, sheetMusicList, faqList, reviewsList, guitarKnowledgeList } from '../data.js?v=70';
+import { productsData, faqList } from '../data.js?v=70';
 import { addToCart, openModal } from './modals.js?v=70';
-import { getReviews, getQnAPosts, getAsRequests, getArticles } from '../db.js?v=70';
+import { getMyPosts, BOARDS } from '../boards.js?v=70';
+import { renderGroupNav, renderQnaTabs } from './board.js?v=70';
+import { escapeHtml, buildRoute } from '../utils.js?v=70';
 import { getCurrentUser, getUserProfile, updateUserProfile, resetPassword } from '../auth.js?v=70';
 
 export function renderHome() {
@@ -445,201 +447,6 @@ export function renderItemDetail(productId) {
 }
 
 // 3. NEWS Submenu Views
-export async function renderNewsPage(type) {
-    const titles = {
-        news: "뉴스 (News)",
-        notice: "공지사항 (Notice)",
-        concert: "연주회 소식 (Concerts)"
-    };
-
-    const list = await getArticles(type);
-
-    return `
-        <div class="board-container">
-            <!-- Breadcrumbs -->
-            <div class="board-breadcrumb">
-                <a href="#" data-route="home">홈</a> &gt; <span>NEWS &amp; NOTICE</span> &gt; <strong>${titles[type] || '소식 및 공지'}</strong>
-            </div>
-
-            <!-- Main Tabs -->
-            <div class="board-main-tabs">
-                <a href="#news_news" data-route="news_news" class="board-tab-link ${type === 'news' ? 'active' : ''}">📰 뉴스 (News)</a>
-                <a href="#news_notice" data-route="news_notice" class="board-tab-link ${type === 'notice' ? 'active' : ''}">📢 공지사항 (Notice)</a>
-                <a href="#news_concert" data-route="news_concert" class="board-tab-link ${type === 'concert' ? 'active' : ''}">🎻 연주회 소식 (Concerts)</a>
-            </div>
-
-            <div class="board-action-bar">
-                <div class="board-stat-info">등록된 게시물 <strong>${list.length}</strong>건</div>
-                <button class="btn-board-primary" onclick="window.openWriteArticle('${type}')">📢 새 소식 등록</button>
-            </div>
-
-            <div class="board-table-wrap">
-                <table class="board-table">
-                    <thead>
-                        <tr>
-                            <th style="width: 70px;">번호</th>
-                            <th style="width: 110px;">구분</th>
-                            <th>제목</th>
-                            <th style="width: 120px;">작성자</th>
-                            <th style="width: 110px;">작성일</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        ${list.length === 0 ? `
-                            <tr>
-                                <td colspan="5" style="padding: 3rem 1rem; color: var(--text-muted);">
-                                    등록된 게시물이 없습니다.
-                                </td>
-                            </tr>
-                        ` : list.map((article, idx) => `
-                            <tr>
-                                <td>${idx === 0 ? '<span class="badge-notice">공지</span>' : (list.length - idx)}</td>
-                                <td><span class="badge-category-mini">${(article.type || type).toUpperCase()}</span></td>
-                                <td class="subject">
-                                    <details style="cursor: pointer;">
-                                        <summary style="outline: none; list-style: none; font-weight: 600; color: #1e1711;">
-                                            ${article.title} <span style="font-size:0.75rem; color:#888; font-weight:normal; margin-left:0.4rem;">[내용보기 ▼]</span>
-                                        </summary>
-                                        <div style="margin-top: 0.8rem; padding: 1.2rem; background: #faf8f5; border-radius: 8px; font-weight: 400; color: #382a20; line-height: 1.8; white-space: pre-line; border: 1px solid #eee7dc; text-align: left;">
-                                            ${article.content || article.summary}
-                                        </div>
-                                    </details>
-                                </td>
-                                <td>${article.author || '그랑기타'}</td>
-                                <td style="color: #8c7a6b; font-size: 0.85rem;">${article.date || '최신'}</td>
-                            </tr>
-                        `).join('')}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    `;
-}
-
-// 4. COMMUNITY Submenu Views
-export async function renderCommunityReview() {
-    const reviews = await getReviews();
-
-    return `
-        <div class="board-container">
-            <!-- Breadcrumbs -->
-            <div class="board-breadcrumb">
-                <a href="#" data-route="home">홈</a> &gt; <span>커뮤니티</span> &gt; <strong>체험단 및 이용후기</strong>
-            </div>
-
-            <!-- Main Tabs -->
-            <div class="board-main-tabs">
-                <a href="#community_review" data-route="community_review" class="board-tab-link active">⭐ 체험단 및 연주자 리뷰</a>
-                <a href="#community_qna" data-route="community_qna" class="board-tab-link">💬 1:1 질문과 답변</a>
-                <a href="#community_faq" data-route="community_faq" class="board-tab-link">❓ 자주하시는 질문</a>
-            </div>
-
-            <div class="board-action-bar">
-                <div class="board-stat-info">전체 리뷰 <strong>${reviews.length}</strong>건 (평균 평점: ★ 4.9)</div>
-                <button class="btn-board-primary" onclick="document.getElementById('write-review-modal').showModal()">✍️ 이용후기 작성하기</button>
-            </div>
-
-            <div class="board-gallery-wrap">
-                ${reviews.length === 0 ? `
-                    <div style="text-align:center; padding:3rem; color:var(--text-muted); background:#ffffff; border-radius:10px; border:1px solid rgba(184, 134, 11, 0.2);">
-                        등록된 리뷰가 없습니다. 첫 연주 후기를 남겨보세요!
-                    </div>
-                ` : reviews.map(r => `
-                    <div class="board-gallery-item">
-                        <div class="gallery-thumb-box">
-                            <img src="${r.imageUrl || 'images/luthier_workshop.jpg'}" alt="그랑기타 리뷰 사진" onerror="this.src='images/luthier_workshop.jpg'">
-                        </div>
-                        <div class="gallery-details-box">
-                            <div>
-                                <div class="gallery-item-header">
-                                    <div style="display:flex; align-items:center;">
-                                        <span class="gallery-star-rating">${'★'.repeat(r.rating || 5)}${'☆'.repeat(5 - (r.rating || 5))}</span>
-                                        <span class="gallery-model-pill">${r.model || '그랑기타 수제기타'}</span>
-                                    </div>
-                                    <span style="font-size:0.82rem; color:#8c7a6b;">${r.date || '최근'}</span>
-                                </div>
-                                <h3 class="gallery-item-title">${r.title}</h3>
-                                <p class="gallery-item-text">${r.content}</p>
-                            </div>
-                            <div class="gallery-item-footer">
-                                <span>작성자: <strong>${r.author}</strong></span>
-                                <button class="btn-del-action" onclick="window.handleDeleteReview('${r.id}')">삭제</button>
-                            </div>
-                        </div>
-                    </div>
-                `).join('')}
-            </div>
-        </div>
-    `;
-}
-
-export async function renderCommunityQnA() {
-    const qnaList = await getQnAPosts();
-
-    return `
-        <div class="board-container">
-            <!-- Breadcrumbs -->
-            <div class="board-breadcrumb">
-                <a href="#" data-route="home">홈</a> &gt; <span>커뮤니티</span> &gt; <strong>1:1 질문과 답변</strong>
-            </div>
-
-            <!-- Main Tabs -->
-            <div class="board-main-tabs">
-                <a href="#community_faq" data-route="community_faq" class="board-tab-link">❓ 자주하시는 질문 (FAQ)</a>
-                <a href="#community_qna" data-route="community_qna" class="board-tab-link active">💬 1:1 질문과 답변 (Q&A)</a>
-                <a href="#community_review" data-route="community_review" class="board-tab-link">⭐ 체험단/후기</a>
-            </div>
-
-            <div class="board-action-bar">
-                <div class="board-stat-info">전체 질문 <strong>${qnaList.length}</strong>건 (마스터 루티어가 직접 답변을 등록합니다)</div>
-                <button class="btn-board-primary" onclick="document.getElementById('write-qna-modal').showModal()">💬 1:1 질문 작성하기</button>
-            </div>
-
-            <div class="qna-list-wrap">
-                ${qnaList.length === 0 ? `
-                    <div style="text-align:center; padding:3rem; color:var(--text-muted); background:#ffffff; border-radius:10px; border:1px solid rgba(184, 134, 11, 0.2);">
-                        등록된 문의글이 없습니다. 첫 질문을 남겨보세요!
-                    </div>
-                ` : qnaList.map(item => `
-                    <details class="qna-item">
-                        <summary class="qna-summary">
-                            <div class="qna-meta-left">
-                                <span class="qna-status ${item.status === '답변완료' ? 'done' : 'wait'}">${item.status || '답변대기'}</span>
-                                <span class="qna-cat-pill">${item.category || '일반문의'}</span>
-                                <span class="qna-title-text">
-                                    ${item.isSecret ? '🔒 ' : ''}${item.title}
-                                </span>
-                            </div>
-                            <div class="qna-meta-right">
-                                <span>${item.author}</span>
-                                <span>${item.date}</span>
-                                <span style="font-size:0.75rem; color:#888;">▼</span>
-                            </div>
-                        </summary>
-                        <div class="qna-body-panel">
-                            <div class="qna-question-box">
-                                <strong>[질문 내용]</strong><br>
-                                ${item.content}
-                            </div>
-                            <div class="qna-answer-box">
-                                <div class="qna-answer-header">
-                                    <span>👑</span> 그랑기타 마스터 루티어 답변
-                                </div>
-                                <div class="qna-answer-content">
-                                    ${item.answer ? item.answer : '<span class="qna-no-answer">현재 담당 루티어가 질문을 검토하고 있습니다. 신속하게 답변을 등록해 드리겠습니다.</span>'}
-                                </div>
-                            </div>
-                            <div style="margin-top:0.8rem; text-align:right;">
-                                <button class="btn-post-del" onclick="window.handleDeleteQnA('${item.id}')">질문 삭제</button>
-                            </div>
-                        </div>
-                    </details>
-                `).join('')}
-            </div>
-        </div>
-    `;
-}
-
 export function renderCommunityFaq() {
     // Expose tab filter globally if not already defined
     if (typeof window !== 'undefined' && !window.filterFaqTab) {
@@ -668,17 +475,14 @@ export function renderCommunityFaq() {
 
     return `
         <div class="board-container">
-            <!-- Breadcrumbs -->
-            <div class="board-breadcrumb">
-                <a href="#" data-route="home">홈</a> &gt; <span>커뮤니티</span> &gt; <strong>자주하시는 질문 (FAQ)</strong>
+            <div class="bd-head">
+                <div class="board-breadcrumb">
+                    <a href="#home" data-route="home">홈</a> &gt; <span>COMMUNITY</span> &gt; <strong>질문과 답변</strong>
+                </div>
+                <h2 class="bd-title">질문과 답변</h2>
             </div>
-
-            <!-- Main Tabs -->
-            <div class="board-main-tabs">
-                <a href="#community_faq" data-route="community_faq" class="board-tab-link active">❓ 자주하시는 질문 (FAQ)</a>
-                <a href="#community_qna" data-route="community_qna" class="board-tab-link">💬 1:1 질문과 답변 (Q&A)</a>
-                <a href="#community_review" data-route="community_review" class="board-tab-link">⭐ 체험단/후기</a>
-            </div>
+            ${renderGroupNav('community_faq')}
+            ${renderQnaTabs('community_faq')}
 
             <div class="faq-wrap">
                 <!-- Category Tabs -->
@@ -726,153 +530,6 @@ export function renderCommunityFaq() {
     `;
 }
 
-export function renderCommunityMovie() {
-    return `
-        <div class="section">
-            <div class="section-header">
-                <span class="section-subtitle">PERFORMANCE VIDEOS</span>
-                <h2 class="section-title">연주 동영상</h2>
-            </div>
-            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 2rem;">
-                ${mediaVideos.map(v => `
-                    <div style="background: var(--bg-surface); border: 1px solid var(--border-gold); border-radius: var(--radius-md); overflow: hidden;">
-                        <div class="video-frame-container">
-                            <iframe src="https://www.youtube.com/embed/${v.embedId}" title="${v.title}" frameborder="0" allowfullscreen></iframe>
-                        </div>
-                        <div style="padding: 1.2rem;">
-                            <h4 style="color: var(--text-primary); font-size: 1.05rem; margin-bottom: 0.4rem;">${v.title}</h4>
-                            <p style="font-size: 0.85rem; color: var(--accent-gold); margin-bottom: 0.5rem;">${v.player}</p>
-                            <p style="font-size: 0.85rem; color: var(--text-muted);">${v.desc}</p>
-                        </div>
-                    </div>
-                `).join('')}
-            </div>
-        </div>
-    `;
-}
-
-export function renderCommunityMusic() {
-    return `
-        <div class="section">
-            <div class="section-header">
-                <span class="section-subtitle">SHEET MUSIC LIBRARY</span>
-                <h2 class="section-title">클래식 기타 악보 보관소</h2>
-            </div>
-            <div style="background: var(--bg-surface); border: 1px solid var(--border-gold); border-radius: var(--radius-md); padding: 1.5rem; overflow-x: auto;">
-                <table style="width: 100%; text-align: left; border-collapse: collapse; color: var(--text-secondary);">
-                    <thead>
-                        <tr style="border-bottom: 1px solid var(--border-gold); color: var(--accent-gold-light);">
-                            <th style="padding: 0.8rem;">곡명</th>
-                            <th style="padding: 0.8rem;">작곡가</th>
-                            <th style="padding: 0.8rem;">난이도</th>
-                            <th style="padding: 0.8rem;">다운로드</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        ${sheetMusicList.map(m => `
-                            <tr style="border-bottom: 1px solid var(--border-light);">
-                                <td style="padding: 1rem; color: var(--text-primary); font-weight: 600;">${m.title}</td>
-                                <td style="padding: 1rem;">${m.composer}</td>
-                                <td style="padding: 1rem;"><span class="badge-cat" style="position:static;">${m.difficulty}</span></td>
-                                <td style="padding: 1rem;">
-                                    <button class="btn-detail" onclick="alert('${m.title} 악보 PDF 다운로드가 시작되었습니다.')">📥 PDF 받기 (${m.downloadCount})</button>
-                                </td>
-                            </tr>
-                        `).join('')}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    `;
-}
-
-// 5. SUPPORT Submenu Views
-export async function renderSupportAs() {
-    const list = await getAsRequests();
-
-    return `
-        <div class="section">
-            <div class="section-header">
-                <span class="section-subtitle">A/S & REPAIR</span>
-                <h2 class="section-title">A/S 수리 및 리페어 안내</h2>
-            </div>
-            <div style="background: var(--bg-surface); border: 1px solid var(--border-gold); border-radius: var(--radius-lg); padding: 2.5rem; text-align: center; margin-bottom: 2.5rem;">
-                <h3 style="font-family: var(--font-heading); color: var(--accent-gold-light); font-size: 1.8rem; margin-bottom: 1rem;">마스터 루티어 직접 점검 및 리페어</h3>
-                <p style="color: var(--text-secondary); max-width: 700px; margin: 0 auto 2rem auto; line-height: 1.7;">
-                    그랑기타는 구입하신 모든 클래식 기타에 대해 무상/유상 수리 보증을 실시합니다. 넥 버징 세팅부터 쉘락 칠 보수, 크랙 수리까지 전문 루티어가 최상의 상태로 복원해 드립니다.
-                </p>
-                <button class="btn-hero" id="btn-open-as-form">🔧 온라인 A/S 수리 접수하기</button>
-            </div>
-
-            <!-- Recent AS Requests Table -->
-            <div style="background: var(--bg-surface); border: 1px solid var(--border-gold); border-radius: var(--radius-md); padding: 1.8rem;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; flex-wrap:wrap; gap:0.5rem;">
-                    <h3 style="font-size: 1.25rem; font-weight: 700; color: #1e1711;">📋 온라인 A/S 접수 현황 (${list.length}건)</h3>
-                    <span style="font-size:0.85rem; color:var(--text-muted);">개인정보 보호를 위해 고객명 일부가 마스킹 처리됩니다.</span>
-                </div>
-                ${list.length === 0 ? `
-                    <p style="color: var(--text-muted); font-size: 0.92rem; text-align: center; padding: 2.5rem 0;">현재 접수 대기 중인 수리 요청이 없습니다. 상단 '온라인 A/S 수리 접수하기'를 통해 간편하게 접수하실 수 있습니다.</p>
-                ` : `
-                    <div style="overflow-x: auto;">
-                        <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.92rem;">
-                            <thead>
-                                <tr style="border-bottom: 2px solid var(--border-gold); color: #8b6508;">
-                                    <th style="padding: 0.7rem;">접수번호</th>
-                                    <th style="padding: 0.7rem;">신청자</th>
-                                    <th style="padding: 0.7rem;">소장 모델</th>
-                                    <th style="padding: 0.7rem;">수리 증상</th>
-                                    <th style="padding: 0.7rem;">접수일</th>
-                                    <th style="padding: 0.7rem;">진행상태</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                ${list.map(as => `
-                                    <tr style="border-bottom: 1px solid rgba(0,0,0,0.06);">
-                                        <td style="padding: 0.8rem; font-weight: 700; color: var(--accent-burgundy);">${as.ticketId || as.id}</td>
-                                        <td style="padding: 0.8rem;">${(as.name || '고객').length > 2 ? as.name[0] + '*' + as.name.slice(2) : (as.name || '고객')[0] + '*'}</td>
-                                        <td style="padding: 0.8rem;">${as.model || '그랑기타'}</td>
-                                        <td style="padding: 0.8rem;">${as.type || '기타 점검'}</td>
-                                        <td style="padding: 0.8rem; color: var(--text-muted);">${as.date || '최신'}</td>
-                                        <td style="padding: 0.8rem;"><span class="qna-status done">${as.status || '접수완료'}</span></td>
-                                    </tr>
-                                `).join('')}
-                            </tbody>
-                        </table>
-                    </div>
-                `}
-            </div>
-        </div>
-    `;
-}
-
-export function renderSupportGuitar() {
-    return `
-        <div class="section">
-            <div class="section-header">
-                <span class="section-subtitle">GUITAR CARE KNOWLEDGE</span>
-                <h2 class="section-title">기타관련 상식 & 관리 노하우</h2>
-            </div>
-            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1.5rem;">
-                ${guitarKnowledgeList.map(item => `
-                    <div style="background: var(--bg-surface); border: 1px solid var(--border-gold); padding: 1.8rem; border-radius: var(--radius-md);">
-                        <div style="display: flex; justify-content: space-between; margin-bottom: 0.6rem; font-size: 0.82rem; color: var(--text-muted);">
-                            <span>✍️ ${item.author}</span>
-                            <span>${item.date}</span>
-                        </div>
-                        <h3 style="color: var(--accent-gold-light); font-size: 1.15rem; margin-bottom: 0.8rem; font-family: var(--font-heading);">${item.title}</h3>
-                        <p style="color: var(--text-secondary); font-size: 0.92rem; line-height: 1.7;">
-                            ${item.content}
-                        </p>
-                    </div>
-                `).join('')}
-            </div>
-        </div>
-    `;
-}
-
-// --------------------------------------------------------------------------
-// 7. MYPAGE (YoungCart & Gnuboard Standard Membership Page)
-// --------------------------------------------------------------------------
 export async function renderMyPage() {
     const user = getCurrentUser();
 
@@ -905,24 +562,11 @@ export async function renderMyPage() {
     const email = user.email || '';
     const displayName = user.displayName || '회원';
 
-    // Fetch user-specific records
-    let userQnA = [];
+    // 내가 쓴 글 (게시판 전체)
+    let myPosts = [];
     try {
-        const allQnA = await getQnAPosts();
-        userQnA = allQnA.filter(q => q.author === displayName || (userProfile && q.author === userProfile.name));
-    } catch(e) {}
-
-    let userAS = [];
-    try {
-        const allAS = await getAsRequests();
-        userAS = allAS.filter(a => a.name === displayName || a.phone === phone);
-    } catch(e) {}
-
-    let userReviews = [];
-    try {
-        const allReviews = await getReviews();
-        userReviews = allReviews.filter(r => r.author === displayName);
-    } catch(e) {}
+        myPosts = await getMyPosts(user.uid);
+    } catch (e) {}
 
     let cartItems = [];
     try {
@@ -964,12 +608,8 @@ export async function renderMyPage() {
                         <strong class="stat-value">1 장</strong>
                     </div>
                     <div class="mypage-stat-box">
-                        <span class="stat-label">1:1 질문 내역</span>
-                        <strong class="stat-value">${userQnA.length} 건</strong>
-                    </div>
-                    <div class="mypage-stat-box">
-                        <span class="stat-label">A/S 수리 접수</span>
-                        <strong class="stat-value">${userAS.length} 건</strong>
+                        <span class="stat-label">작성한 글</span>
+                        <strong class="stat-value">${myPosts.length} 건</strong>
                     </div>
                 </div>
             </div>
@@ -977,9 +617,7 @@ export async function renderMyPage() {
             <!-- 2. Sub-tab Navigation (YoungCart / Gnuboard Standard Mypage) -->
             <div class="mypage-tabs-bar">
                 <button class="mypage-tab-btn active" data-target="tab-orders">📦 최근 주문 / 시연 내역</button>
-                <button class="mypage-tab-btn" data-target="tab-qna">💬 나의 1:1 질문 (${userQnA.length})</button>
-                <button class="mypage-tab-btn" data-target="tab-as">🔧 A/S 수리 현황 (${userAS.length})</button>
-                <button class="mypage-tab-btn" data-target="tab-reviews">⭐ 작성한 이용후기 (${userReviews.length})</button>
+                <button class="mypage-tab-btn" data-target="tab-posts">📝 내가 쓴 글 (${myPosts.length})</button>
                 <button class="mypage-tab-btn" data-target="tab-profile">⚙️ 회원정보 수정</button>
             </div>
 
@@ -1019,120 +657,27 @@ export async function renderMyPage() {
                 </div>
             </div>
 
-            <!-- Tab 2: QnA -->
-            <div class="mypage-tab-content" id="tab-qna" style="display:none;">
+            <!-- Tab 2: 내가 쓴 글 -->
+            <div class="mypage-tab-content" id="tab-posts" style="display:none;">
                 <div class="mypage-section-head">
-                    <h3 class="mypage-content-title">나의 1:1 질문과 답변</h3>
-                    <button class="btn-primary" id="btn-mypage-write-qna" style="padding: 0.45rem 1rem; font-size: 0.82rem;">+ 새 질문 작성</button>
+                    <h3 class="mypage-content-title">내가 쓴 글</h3>
+                    <span class="mypage-note">체험단 리뷰, Q&amp;A, 악보, 연주회 소식 게시판에 작성한 글입니다.</span>
                 </div>
-                <div class="table-responsive">
-                    <table class="mypage-table">
-                        <thead>
-                            <tr>
-                                <th style="width: 15%;">구분</th>
-                                <th style="width: 50%;">질문 제목</th>
-                                <th style="width: 18%;">작성일자</th>
-                                <th style="width: 17%;">상태</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            ${userQnA.length === 0 ? `
-                                <tr>
-                                    <td colspan="4" class="empty-table-cell">
-                                        <p>작성하신 1:1 질문 내역이 없습니다.</p>
-                                        <button class="btn-secondary" id="btn-mypage-empty-qna" style="margin-top: 0.8rem; padding: 0.5rem 1.2rem; font-size: 0.85rem;">마스터 루티어에게 1:1 질문하기</button>
-                                    </td>
-                                </tr>
-                            ` : userQnA.map(q => `
-                                <tr>
-                                    <td><span class="category-badge">${q.category}</span></td>
-                                    <td style="text-align: left; font-weight: 600;">
-                                        ${q.isSecret ? '🔒 ' : ''}${q.title}
-                                        ${q.answer ? `<div style="font-size:0.8rem; color:var(--accent-gold); font-weight:normal; margin-top:0.3rem;">↳ [답변완료] ${q.answer.slice(0, 45)}...</div>` : ''}
-                                    </td>
-                                    <td>${q.date}</td>
-                                    <td><span class="status-pill ${q.status === '답변완료' ? 'complete' : 'pending'}">${q.status}</span></td>
-                                </tr>
-                            `).join('')}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- Tab 3: A/S -->
-            <div class="mypage-tab-content" id="tab-as" style="display:none;">
-                <div class="mypage-section-head">
-                    <h3 class="mypage-content-title">A/S 및 리페어 수리 신청 현황</h3>
-                    <button class="btn-primary" id="btn-mypage-write-as" style="padding: 0.45rem 1rem; font-size: 0.82rem;">+ A/S 온라인 접수</button>
-                </div>
-                <div class="table-responsive">
-                    <table class="mypage-table">
-                        <thead>
-                            <tr>
-                                <th style="width: 18%;">접수번호</th>
-                                <th style="width: 25%;">악기 모델명</th>
-                                <th style="width: 25%;">수리/점검 증상</th>
-                                <th style="width: 17%;">접수일자</th>
-                                <th style="width: 15%;">진행현황</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            ${userAS.length === 0 ? `
-                                <tr>
-                                    <td colspan="5" class="empty-table-cell">
-                                        <p>접수된 A/S 및 수리 신청 내역이 없습니다.</p>
-                                        <button class="btn-secondary" id="btn-mypage-empty-as" style="margin-top: 0.8rem; padding: 0.5rem 1.2rem; font-size: 0.85rem;">온라인 A/S 수리 신청하기</button>
-                                    </td>
-                                </tr>
-                            ` : userAS.map(a => `
-                                <tr>
-                                    <td><strong>${a.ticketId || a.id}</strong></td>
-                                    <td>${a.model || '그랑기타'}</td>
-                                    <td style="text-align: left;">${a.type}</td>
-                                    <td>${a.date}</td>
-                                    <td><span class="status-pill ${a.status === '완료' ? 'complete' : 'progress'}">${a.status || '접수완료'}</span></td>
-                                </tr>
-                            `).join('')}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- Tab 4: Reviews -->
-            <div class="mypage-tab-content" id="tab-reviews" style="display:none;">
-                <div class="mypage-section-head">
-                    <h3 class="mypage-content-title">내가 작성한 이용후기</h3>
-                    <button class="btn-primary" id="btn-mypage-write-review" style="padding: 0.45rem 1rem; font-size: 0.82rem;">+ 후기 작성하기</button>
-                </div>
-                <div class="table-responsive">
-                    <table class="mypage-table">
-                        <thead>
-                            <tr>
-                                <th style="width: 15%;">평점</th>
-                                <th style="width: 20%;">기타 모델</th>
-                                <th style="width: 50%;">후기 제목 / 내용</th>
-                                <th style="width: 15%;">작성일자</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            ${userReviews.length === 0 ? `
-                                <tr>
-                                    <td colspan="4" class="empty-table-cell">
-                                        <p>작성하신 악기 및 체험단 후기가 없습니다.</p>
-                                        <button class="btn-secondary" id="btn-mypage-empty-rev" style="margin-top: 0.8rem; padding: 0.5rem 1.2rem; font-size: 0.85rem;">첫 번째 이용후기 작성하기</button>
-                                    </td>
-                                </tr>
-                            ` : userReviews.map(r => `
-                                <tr>
-                                    <td style="color:var(--accent-gold);">★ ${r.rating || 5}.0</td>
-                                    <td>${r.model || '그랑기타'}</td>
-                                    <td style="text-align:left;"><strong>${r.title}</strong><div style="font-size:0.8rem; color:var(--text-muted); margin-top:0.2rem;">${(r.content || '').slice(0, 40)}...</div></td>
-                                    <td>${r.date}</td>
-                                </tr>
-                            `).join('')}
-                        </tbody>
-                    </table>
-                </div>
+                ${myPosts.length === 0 ? `
+                    <p class="bd-empty">작성한 글이 없습니다.
+                        <a href="#community_qna" data-route="community_qna">Q&amp;A 게시판 가기</a></p>
+                ` : `
+                    <ul class="mypage-post-list">
+                        ${myPosts.map(p => {
+                            const r = escapeHtml(buildRoute('post', { b: p.board, id: p.id }));
+                            return `<li>
+                                <span class="mypage-post-board">${escapeHtml(BOARDS[p.board]?.title || p.board)}</span>
+                                <a href="#${r}" data-route="${r}">${p.secret ? '🔒 ' : ''}${escapeHtml(p.title)}</a>
+                                <span class="mypage-post-date">${escapeHtml(p.date)}</span>
+                            </li>`;
+                        }).join('')}
+                    </ul>
+                `}
             </div>
 
             <!-- Tab 5: Edit Profile -->
@@ -1287,10 +832,6 @@ export function attachPageEvents() {
         }
     });
 
-    // A/S Form trigger
-    document.getElementById('btn-open-as-form')?.addEventListener('click', () => {
-        openModal('as-request-modal');
-    });
 
     // ----------------------------------------------------------------------
     // MyPage Interaction Handlers
@@ -1329,27 +870,6 @@ export function attachPageEvents() {
     // MyPage quick action buttons
     document.getElementById('btn-mypage-view-cart')?.addEventListener('click', () => {
         openModal('cart-modal');
-    });
-
-    document.getElementById('btn-mypage-write-qna')?.addEventListener('click', () => {
-        openModal('write-qna-modal');
-    });
-    document.getElementById('btn-mypage-empty-qna')?.addEventListener('click', () => {
-        openModal('write-qna-modal');
-    });
-
-    document.getElementById('btn-mypage-write-as')?.addEventListener('click', () => {
-        openModal('as-request-modal');
-    });
-    document.getElementById('btn-mypage-empty-as')?.addEventListener('click', () => {
-        openModal('as-request-modal');
-    });
-
-    document.getElementById('btn-mypage-write-review')?.addEventListener('click', () => {
-        openModal('write-review-modal');
-    });
-    document.getElementById('btn-mypage-empty-rev')?.addEventListener('click', () => {
-        openModal('write-review-modal');
     });
 
     // Password Reset Email Trigger in MyPage
