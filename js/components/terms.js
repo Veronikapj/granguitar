@@ -3,7 +3,7 @@
    본문은 원본 사이트(content.php?co_id=...)에서 옮긴 data/terms.json
    ========================================================================== */
 
-import { escapeHtml } from '../utils.js?v=70';
+import { escapeHtml } from '../utils.js?v=71';
 
 let termsPromise = null;
 

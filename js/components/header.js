@@ -2,7 +2,7 @@
    GRAN GUITAR - Header & Navigation Controller
    ========================================================================== */
 
-import { openModal } from './modals.js?v=70';
+import { openModal } from './modals.js?v=71';
 
 export function initHeader(onNavigate, onSearch) {
     // Navigation routing listeners
@@ -105,13 +105,5 @@ export function initHeader(onNavigate, onSearch) {
         if (navMenu) navMenu.classList.remove('mobile-open');
         if (mobileNavBtn) mobileNavBtn.textContent = '☰';
         openModal('auth-modal');
-    });
-
-    document.getElementById('btn-open-cart')?.addEventListener('click', () => {
-        openModal('cart-modal');
-    });
-
-    document.getElementById('mob-btn-cart')?.addEventListener('click', () => {
-        openModal('cart-modal');
     });
 }

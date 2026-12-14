@@ -2,30 +2,34 @@
    GRAN GUITAR - Main Web Application Entry Point (Router & Standalone Item Page)
    ========================================================================== */
 
-import { initHeader } from './components/header.js?v=70';
-import { 
-    initPopups, 
-    updateCartBadge, 
-    renderCartModal, 
-    initAuthModal
-} from './components/modals.js?v=70';
+import { initHeader } from './components/header.js?v=71';
+import { initPopups, initAuthModal } from './components/modals.js?v=71';
 import { 
     renderHome, 
     renderAboutCompany, 
     renderAboutLuthier, 
     renderAboutLocation, 
-    renderProductCategory, 
-    renderItemDetail,
     renderCommunityFaq, 
     renderMyPage,
     attachPageEvents 
-} from './components/pages.js?v=70';
-import { productsData } from './data.js?v=70';
-import { initAuth } from './auth.js?v=70';
-import { BOARDS, ROUTE_TO_BOARD } from './boards.js?v=70';
-import { renderBoardList, renderBoardPost, renderBoardWrite, attachBoardEvents } from './components/board.js?v=70';
-import { renderTermsPage } from './components/terms.js?v=70';
-import { parseRoute } from './utils.js?v=70';
+} from './components/pages.js?v=71';
+import { cartCount, onCartChange } from './shop.js?v=71';
+import {
+    renderProductList,
+    renderItemPage,
+    attachItemEvents,
+    renderCartPage,
+    attachCartEvents,
+    renderOrderPage,
+    attachOrderEvents,
+    renderOrderView,
+    renderSearchPage,
+} from './components/shop.js?v=71';
+import { initAuth } from './auth.js?v=71';
+import { BOARDS, ROUTE_TO_BOARD } from './boards.js?v=71';
+import { renderBoardList, renderBoardPost, renderBoardWrite, attachBoardEvents } from './components/board.js?v=71';
+import { renderTermsPage } from './components/terms.js?v=71';
+import { parseRoute } from './utils.js?v=71';
 
 class GranGuitarApp {
     constructor() {
@@ -56,10 +60,24 @@ class GranGuitarApp {
 
         // 3. Initialize Modals & Popups & Boards & Auth
         initPopups();
-        updateCartBadge();
-        renderCartModal();
         initAuthModal();
-        initAuth();
+        let lastUid;
+        initAuth((user) => {
+            this.updateCartBadge();
+            // 로그인 상태에 따라 내용이 달라지는 화면은 다시 그린다
+            const uid = user?.uid || null;
+            if (lastUid !== undefined && uid !== lastUid) {
+                const name = parseRoute(this.currentRoute).name;
+                if (['mypage', 'post', 'write', 'order', 'order_view'].includes(name) || name.startsWith('item_')) {
+                    this.navigate(this.currentRoute, false);
+                }
+            }
+            lastUid = uid;
+        });
+        this.updateCartBadge();
+        onCartChange(() => this.updateCartBadge());
+        // 다른 탭에서 장바구니를 바꾼 경우
+        window.addEventListener('storage', (e) => { if (e.key === 'gg_cart_v2') this.updateCartBadge(); });
 
         // 4. Render initial route from URL hash or fallback to home
         const initialHash = window.location.hash.replace('#', '');
@@ -80,8 +98,9 @@ class GranGuitarApp {
         const { name, params } = parseRoute(route);
         const staticRoutes = [
             'home', 'about_company', 'about_luthier', 'about_location',
-            'product_10', 'product_20', 'product_30', 'product_40', 'product_50',
-            'community_faq', 'mypage', 'privacy', 'provision', 'post', 'write'
+            'product_10', 'product_20', 'product_30', 'product_40', 'product_45', 'product_50',
+            'community_faq', 'mypage', 'privacy', 'provision', 'post', 'write',
+            'cart', 'order', 'order_view', 'search'
         ];
         const board = ROUTE_TO_BOARD[name];
         if (!board && !name.startsWith('item_') && !staticRoutes.includes(name)) {
@@ -97,6 +116,7 @@ class GranGuitarApp {
 
         let html = '';
         let boardContext = null;
+        let shopEvents = null;
         let navRoute = name;
 
         if (board) {
@@ -115,7 +135,9 @@ class GranGuitarApp {
             }
             navRoute = BOARDS[b]?.route || 'home';
         } else if (name.startsWith('item_')) {
-            html = renderItemDetail(name.replace('item_', ''));
+            html = await renderItemPage(name.slice('item_'.length));
+            shopEvents = attachItemEvents;
+            navRoute = 'product_10';
         } else {
             switch (name) {
                 case 'home': html = renderHome(); break;
@@ -126,8 +148,24 @@ class GranGuitarApp {
                 case 'product_20':
                 case 'product_30':
                 case 'product_40':
+                case 'product_45':
                 case 'product_50':
-                    html = renderProductCategory(name.replace('product_', ''));
+                    html = await renderProductList(name.slice('product_'.length), params);
+                    break;
+                case 'cart':
+                    html = await renderCartPage();
+                    shopEvents = attachCartEvents;
+                    break;
+                case 'order':
+                    html = await renderOrderPage();
+                    shopEvents = attachOrderEvents;
+                    navRoute = 'cart';
+                    break;
+                case 'order_view':
+                    html = await renderOrderView(params);
+                    break;
+                case 'search':
+                    html = await renderSearchPage(params.get('q') || '');
                     break;
                 case 'community_faq': html = renderCommunityFaq(); break;
                 case 'mypage': html = await renderMyPage(); break;
@@ -145,63 +183,26 @@ class GranGuitarApp {
         if (this.appContent) {
             this.appContent.innerHTML = html;
             attachPageEvents();
-            if (boardContext) {
-                attachBoardEvents(this.appContent, (r, opts = {}) => {
-                    this.navigate(r, opts.replace ? 'replace' : true);
-                    if (!opts.replace) window.scrollTo({ top: 0, behavior: 'smooth' });
-                }, boardContext);
-            }
+            const go = (r, opts = {}) => {
+                this.navigate(r, opts.replace ? 'replace' : true);
+                if (!opts.replace) window.scrollTo({ top: 0, behavior: 'smooth' });
+            };
+            if (boardContext) attachBoardEvents(this.appContent, go, boardContext);
+            if (shopEvents) shopEvents(this.appContent, go);
             if (window.updateActiveNav) {
                 window.updateActiveNav(navRoute);
             }
         }
     }
 
-    handleSearch(query) {
-        const lowerQ = query.toLowerCase();
-        const results = productsData.filter(p => 
-            p.name.toLowerCase().includes(lowerQ) ||
-            p.topWood.toLowerCase().includes(lowerQ) ||
-            p.description.toLowerCase().includes(lowerQ)
-        );
+    updateCartBadge() {
+        const badge = document.getElementById('cart-count');
+        if (badge) badge.textContent = String(cartCount());
+    }
 
-        if (this.appContent) {
-            let html = `
-                <div class="section">
-                    <div class="section-header">
-                        <span class="section-subtitle">SEARCH RESULTS</span>
-                        <h2 class="section-title">'${query}' 검색 결과 (${results.length}건)</h2>
-                    </div>
-                    ${results.length === 0 ? `
-                        <div style="text-align: center; padding: 4rem; color: var(--text-muted);">
-                            <p>입력하신 검색어와 일치하는 기타 및 상품을 찾을 수 없습니다.</p>
-                            <button class="btn-primary nav-link" data-route="product_10" style="margin-top: 1rem;">전체 기타 라인업 보기</button>
-                        </div>
-                    ` : `
-                        <div class="product-grid">
-                            ${results.map(p => `
-                                <div class="product-card">
-                                    <div class="product-img-wrap nav-link" data-route="item_${p.id}" style="cursor:pointer;">
-                                        <span class="badge-cat">${p.categoryName}</span>
-                                        <img src="${p.image}" alt="${p.name}">
-                                    </div>
-                                    <div class="product-info">
-                                        <h3 class="product-title nav-link" data-route="item_${p.id}" style="cursor:pointer;">${p.name}</h3>
-                                        <p class="product-specs-summary">${p.topWood.split('(')[0]}</p>
-                                        <div class="product-bottom">
-                                            <span class="product-price">${p.priceFormatted}</span>
-                                            <button class="btn-detail nav-link" data-route="item_${p.id}">상세보기</button>
-                                        </div>
-                                    </div>
-                                </div>
-                            `).join('')}
-                        </div>
-                    `}
-                </div>
-            `;
-            this.appContent.innerHTML = html;
-            attachPageEvents();
-        }
+    handleSearch(query) {
+        const q = String(query || '').trim();
+        if (q) this.navigate(`search?q=${encodeURIComponent(q)}`);
     }
 }
 

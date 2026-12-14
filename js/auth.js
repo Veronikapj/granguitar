@@ -25,7 +25,7 @@ import {
     serverTimestamp,
     getCol,
     currentDbEnv
-} from './firebase.js?v=70';
+} from './firebase.js?v=71';
 
 let currentUser = null;
 
@@ -460,24 +460,17 @@ export function updateAuthUI(user) {
                     <span class="user-display-name"><strong>${user.displayName}</strong>님</span>
                 </div>
                 <button class="btn-text btn-logout" id="btn-do-logout">LOGOUT</button>
-                <button class="btn-cart" id="btn-open-cart" aria-label="장바구니">
+                <button class="btn-cart" id="btn-open-cart" data-route="cart" aria-label="장바구니">
                     🛒 <span id="cart-count" class="cart-badge">${count}</span>
                 </button>
             `;
         } else {
             userActionsContainer.innerHTML = `
                 <button class="btn-text highlight" id="btn-open-login">LOGIN</button>
-                <button class="btn-cart" id="btn-open-cart" aria-label="장바구니">
+                <button class="btn-cart" id="btn-open-cart" data-route="cart" aria-label="장바구니">
                     🛒 <span id="cart-count" class="cart-badge">${count}</span>
                 </button>
             `;
-        }
-
-        const cartBtn = userActionsContainer.querySelector('#btn-open-cart');
-        if (cartBtn) {
-            cartBtn.addEventListener('click', () => {
-                document.getElementById('cart-modal')?.showModal();
-            });
         }
 
         const loginBtn = userActionsContainer.querySelector('#btn-open-login');

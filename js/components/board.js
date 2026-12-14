@@ -15,10 +15,10 @@ import {
     addComment,
     deleteComment,
     loadSecretContent,
-} from '../boards.js?v=70';
-import { getCurrentUser } from '../auth.js?v=70';
-import { openModal } from './modals.js?v=70';
-import { escapeHtml, textToHtml, buildRoute } from '../utils.js?v=70';
+} from '../boards.js?v=71';
+import { getCurrentUser } from '../auth.js?v=71';
+import { openModal } from './modals.js?v=71';
+import { escapeHtml, textToHtml, buildRoute } from '../utils.js?v=71';
 
 // --------------------------------------------------------------------------
 // 메뉴 그룹 (원본 좌측 메뉴 구성)

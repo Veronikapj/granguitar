@@ -2,12 +2,13 @@
    GRAN GUITAR - Page Renderer (Original Assets & Full Detail Gallery Images)
    ========================================================================== */
 
-import { productsData, faqList } from '../data.js?v=70';
-import { addToCart, openModal } from './modals.js?v=70';
-import { getMyPosts, BOARDS } from '../boards.js?v=70';
-import { renderGroupNav, renderQnaTabs } from './board.js?v=70';
-import { escapeHtml, buildRoute } from '../utils.js?v=70';
-import { getCurrentUser, getUserProfile, updateUserProfile, resetPassword } from '../auth.js?v=70';
+import { faqList } from '../data.js?v=71';
+import { openModal } from './modals.js?v=71';
+import { loadCatalog, getMyOrders, cartCount, formatWon } from '../shop.js?v=71';
+import { getMyPosts, BOARDS } from '../boards.js?v=71';
+import { renderGroupNav, renderQnaTabs } from './board.js?v=71';
+import { escapeHtml, buildRoute } from '../utils.js?v=71';
+import { getCurrentUser, getUserProfile, updateUserProfile, resetPassword } from '../auth.js?v=71';
 
 export function renderHome() {
     return `
@@ -72,23 +73,7 @@ export function renderHome() {
                 <span class="section-subtitle">FEATURED INSTRUMENTS</span>
                 <h2 class="section-title">그랑기타 대표 추천 라인업</h2>
             </div>
-            <div class="product-grid">
-                ${productsData.filter(p => p.isPopular).map(p => `
-                    <div class="product-card">
-                        <div class="product-img-wrap nav-link" data-route="item_${p.id}" style="cursor:pointer;">
-                            <span class="badge-cat">${p.categoryName}</span>
-                            <img src="${p.image}" alt="${p.name}">
-                        </div>
-                        <div class="product-info">
-                            <h3 class="product-title nav-link" data-route="item_${p.id}" style="cursor:pointer;">${p.name}</h3>
-                            <p class="product-specs-summary">${p.subtitle || p.topWood}</p>
-                            <div class="product-bottom">
-                                <span class="product-price">${p.priceFormatted}</span>
-                                <button class="btn-detail nav-link" data-route="item_${p.id}">상세보기</button>
-                            </div>
-                        </div>
-                    </div>
-                `).join('')}
+            <ul class="sh-grid" data-home-products aria-busy="true"></ul>
             </div>
         </section>
 
@@ -172,276 +157,6 @@ export function renderAboutLocation() {
                     <p>• 이메일: granguitar@naver.com</p>
                 </div>
             </div>
-        </div>
-    `;
-}
-
-// 2. PRODUCT Submenu Views
-export function renderProductCategory(catId) {
-    const categoryNames = {
-        "10": "ETUDE (교육용)",
-        "20": "SENIOR (중급용)",
-        "30": "CONCERT (연주용)",
-        "40": "MASTER (전문가용)",
-        "50": "ACCESSORY (악세서리)"
-    };
-
-    const filtered = productsData.filter(p => p.category === catId);
-
-    return `
-        <div class="section">
-            <div class="section-header">
-                <span class="section-subtitle">GRAN GUITAR SHOP</span>
-                <h2 class="section-title">${categoryNames[catId] || '제품 라인업'}</h2>
-            </div>
-            ${filtered.length === 0 ? `
-                <div style="text-align: center; padding: 4rem; color: var(--text-muted);">
-                    <p>해당 카테고리의 상품이 준비 중입니다.</p>
-                </div>
-            ` : `
-                <div class="product-grid">
-                    ${filtered.map(p => `
-                        <div class="product-card">
-                            <div class="product-img-wrap nav-link" data-route="item_${p.id}" style="cursor:pointer;">
-                                <span class="badge-cat">${p.categoryName}</span>
-                                <img src="${p.image}" alt="${p.name}">
-                            </div>
-                            <div class="product-info">
-                                <h3 class="product-title nav-link" data-route="item_${p.id}" style="cursor:pointer;">${p.name}</h3>
-                                <p class="product-specs-summary">${p.subtitle || p.topWood}</p>
-                                <div class="product-bottom">
-                                    <span class="product-price">${p.priceFormatted}</span>
-                                    <button class="btn-detail nav-link" data-route="item_${p.id}">상세보기</button>
-                                </div>
-                            </div>
-                        </div>
-                    `).join('')}
-                </div>
-            `}
-        </div>
-    `;
-}
-
-// 2-B. Standalone Product Detail Page (item.php 1:1 Page Layout & All Detail Images)
-export function renderItemDetail(productId) {
-    const product = productsData.find(p => p.id === productId) || productsData[0];
-    const galleryImages = (product.images && product.images.length > 0) ? product.images : [product.image];
-    const relatedProducts = productsData.filter(p => p.category === product.category && p.id !== product.id);
-
-    return `
-        <div class="section">
-            <!-- Breadcrumb Path (Original Site 1:1) -->
-            <div style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1.5rem; display: flex; align-items: center; gap: 0.4rem;">
-                <a href="#" data-route="home" class="nav-link" style="color: var(--accent-gold);">HOME</a> &gt; 
-                <a href="#" data-route="product_${product.category}" class="nav-link" style="color: var(--accent-gold);">PRODUCT</a> &gt; 
-                <span style="color: var(--text-primary); font-weight: 600;">${product.categoryName}</span> &gt;
-                <span style="color: var(--accent-gold-light);">${product.name}</span>
-            </div>
-
-            <!-- Standalone Detail Top Container (item.php 1:1) -->
-            <div class="item-detail-top-grid">
-                <!-- Product Gallery Images & Thumbnails -->
-                <div class="item-gallery-col">
-                    <div class="item-main-img-box">
-                        <img id="main-item-image" src="${galleryImages[0]}" alt="${product.name}">
-                    </div>
-                    
-                    <!-- Original Multiple Thumbnails Gallery -->
-                    <div class="item-gallery-thumb-container">
-                        ${galleryImages.map((imgUrl, idx) => `
-                            <div class="item-thumb-btn ${idx === 0 ? 'active' : ''}" data-img-src="${imgUrl}">
-                                <img src="${imgUrl}" alt="thumb ${idx + 1}">
-                            </div>
-                        `).join('')}
-                    </div>
-                </div>
-
-                <!-- Product Info & Purchasing Form -->
-                <div class="item-info-col">
-                    <span class="badge-cat" style="position:static; display:inline-block; margin-bottom: 0.8rem;">${product.categoryName}</span>
-                    <h1 class="item-title">${product.name}</h1>
-                    ${product.description ? `<p class="item-subtitle">${product.description}</p>` : ''}
-                    
-                    <!-- Info Table -->
-                    <div class="item-info-table-container">
-                        <table class="item-info-table">
-                            <tr>
-                                <th>판매가격</th>
-                                <td class="item-price-val">${product.priceFormatted}</td>
-                            </tr>
-                            <tr>
-                                <th>배송비결제</th>
-                                <td>주문시 결제</td>
-                            </tr>
-                            <tr>
-                                <th>상품상태</th>
-                                <td>신상품</td>
-                            </tr>
-                            <tr>
-                                <th>배송방법</th>
-                                <td>택배</td>
-                            </tr>
-                            <tr>
-                                <th>선택옵션</th>
-                                <td>
-                                    <div class="item-options-box">
-                                        <div class="item-option-row">
-                                            <label>현장:</label>
-                                            <select class="item-option-select">
-                                                <option>650mm</option>
-                                                <option>640mm</option>
-                                                <option>630mm</option>
-                                            </select>
-                                        </div>
-                                        <div class="item-option-row">
-                                            <label>전면자재:</label>
-                                            <select class="item-option-select">
-                                                <option>시더 (Cedar)</option>
-                                                <option>스프루스 (Spruce)</option>
-                                            </select>
-                                        </div>
-                                    </div>
-                                </td>
-                            </tr>
-                        </table>
-                    </div>
-
-                    ${product.audioSample ? `
-                    <div class="item-audio-preview-box">
-                        <div class="item-audio-header">
-                            <span class="item-audio-title">🎧 시연 샘플 (Audio Preview)</span>
-                            <span class="item-audio-track">Romance</span>
-                        </div>
-                        <audio controls style="width:100%; height: 38px;">
-                            <source src="${product.audioSample}" type="audio/mp4">
-                        </audio>
-                    </div>
-                    ` : ''}
-
-                    <!-- Purchase & Cart Action Buttons -->
-                    <div class="item-action-buttons">
-                        <button class="btn-primary" id="btn-buy-now" data-id="${product.id}">🛒 바로구매</button>
-                        <button class="btn-hero" id="btn-add-to-cart-page" data-id="${product.id}">장바구니 담기</button>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Detail Tabs (상품정보 / 사용후기 / 상품문의 / 배송정보 / 교환정보) -->
-            <div class="item-tab-bar-container">
-                <button type="button" class="item-tab-btn active" data-target="tab-info">상품정보</button>
-                <button type="button" class="item-tab-btn" data-target="tab-review">사용후기 (${reviewsList.length})</button>
-                <button type="button" class="item-tab-btn" data-target="tab-qa">상품문의 (3)</button>
-                <button type="button" class="item-tab-btn" data-target="tab-delivery">배송정보</button>
-                <button type="button" class="item-tab-btn" data-target="tab-exchange">교환정보</button>
-            </div>
-
-            <!-- Tab Content 1: Product Specifications & Original Detail Images -->
-            <div id="tab-info" class="item-tab-section item-tab-content-box">
-                <h3 class="item-section-heading">상품 상세 정보 (Product Details)</h3>
-                
-                ${product.youtubeEmbed ? `
-                <div class="video-feature-box" style="margin-bottom: 2rem;">
-                    <div class="video-frame-container">
-                        <iframe src="${product.youtubeEmbed}" title="시연 영상" frameborder="0" allowfullscreen></iframe>
-                    </div>
-                </div>
-                ` : ''}
-
-                <!-- Original Product Detail Body Editor Image -->
-                ${product.detailBodyImage ? `
-                <div class="item-detail-body-img-box">
-                    <img src="${product.detailBodyImage}" alt="${product.name} 상세 설명 이미지">
-                </div>
-                ` : ''}
-
-                <!-- Product All Detail Angles Showcase (전체 상세 컷 갤러리) -->
-                ${galleryImages && galleryImages.length > 0 ? `
-                <div style="margin: 2.5rem 0;">
-                    <h4 style="font-family: var(--font-heading); color: var(--accent-gold); font-size: 1.3rem; margin-bottom: 1.2rem; text-align: center;">📷 ${product.name} 각도별 상세 이미지 (Full Detail Photos)</h4>
-                    <div class="item-full-detail-grid">
-                        ${galleryImages.map((img, i) => `
-                            <div class="item-full-detail-card">
-                                <img src="${img}" alt="${product.name} detail ${i+1}">
-                                <span class="item-full-detail-label">[상세 컷 0${i+1}] ${i===0 ? '전면' : i===1 ? '후면' : i===2 ? '헤드스톡' : '로제트 인레이'}</span>
-                            </div>
-                        `).join('')}
-                    </div>
-                </div>
-                ` : ''}
-
-                <!-- Original Product Spec Map & Structure Images -->
-                <div class="item-spec-maps-box">
-                    <h4 style="font-family: var(--font-heading); color: var(--accent-gold); font-size: 1.4rem; margin-bottom: 1.5rem;">그랑기타 정밀 스펙 구조도 (Master Craft Spec & Construction)</h4>
-                    <div style="display: flex; flex-direction: column; gap: 1.5rem; align-items: center;">
-                        <img src="images/local_assets/spec_con01.gif" alt="그랑기타 전체스펙 1">
-                        <img src="images/local_assets/spec_con02.gif" alt="그랑기타 전체스펙 2">
-                        <img src="images/local_assets/spec_con03.gif" alt="그랑기타 전체스펙 3">
-                    </div>
-                </div>
-
-                <div style="background: rgba(0,0,0,0.4); padding: 1.8rem; border-radius: var(--radius-md); border: 1px solid var(--border-light); margin-top: 2rem;">
-                    <table style="width:100%; border-collapse: collapse; color: var(--text-secondary); line-height: 2;">
-                        <tr style="border-bottom: 1px solid var(--border-light);">
-                            <th style="width: 160px; text-align: left; padding: 0.6rem; color: var(--accent-gold);">전판 (Top Wood)</th>
-                            <td style="padding: 0.6rem;">${product.topWood}</td>
-                        </tr>
-                        <tr style="border-bottom: 1px solid var(--border-light);">
-                            <th style="text-align: left; padding: 0.6rem; color: var(--accent-gold);">측후판 (Back & Sides)</th>
-                            <td style="padding: 0.6rem;">${product.backSides}</td>
-                        </tr>
-                        <tr style="border-bottom: 1px solid var(--border-light);">
-                            <th style="text-align: left; padding: 0.6rem; color: var(--accent-gold);">현장 (Scale Length)</th>
-                            <td style="padding: 0.6rem;">${product.scale}</td>
-                        </tr>
-                        <tr style="border-bottom: 1px solid var(--border-light);">
-                            <th style="text-align: left; padding: 0.6rem; color: var(--accent-gold);">상현주 폭 (Nut Width)</th>
-                            <td style="padding: 0.6rem;">${product.nutWidth}</td>
-                        </tr>
-                        <tr>
-                            <th style="text-align: left; padding: 0.6rem; color: var(--accent-gold);">도장 마감 (Finish)</th>
-                            <td style="padding: 0.6rem;">${product.finish}</td>
-                        </tr>
-                    </table>
-                </div>
-            </div>
-
-            <!-- Tab Content 2: Delivery & Return Policy -->
-            <div id="tab-delivery" class="item-tab-section" style="background: var(--bg-surface); border: 1px solid var(--border-gold); border-radius: var(--radius-lg); padding: 2.5rem; margin-bottom: 3rem;">
-                <h3 style="color: var(--accent-gold-light); font-size: 1.4rem; margin-bottom: 1rem;">📦 배송 및 교환/반품 안내</h3>
-                <ul style="color: var(--text-secondary); line-height: 1.9; font-size: 0.95rem; padding-left: 1.2rem;">
-                    <li><b>배송 방법:</b> 안전 우체국/로젠 택배 (기타 전용 하드박스 2중 완충 포장)</li>
-                    <li><b>배송 지역:</b> 전국 전 지역 (도서 산간 지역 포함)</li>
-                    <li><b>배송 기일:</b> 결제 완료 후 1~3일 이내 안전 발송 (토/일/공휴일 제외)</li>
-                    <li><b>교환/반품:</b> 상품 수령 후 7일 이내 소비자 보호 규정에 따라 교환 및 반품이 가능합니다. (단, 고객 과실로 인한 제품 훼손 시 제외)</li>
-                </ul>
-            </div>
-
-            <!-- Related Products (Original Site 1:1) -->
-            ${relatedProducts.length > 0 ? `
-            <div style="margin-top: 3rem;">
-                <div class="section-header" style="margin-bottom: 1.5rem; text-align: left;">
-                    <h3 style="font-family: var(--font-heading); color: var(--accent-gold-light); font-size: 1.5rem;">관련 상품 (Related Instruments)</h3>
-                </div>
-                <div class="product-grid">
-                    ${relatedProducts.map(rel => `
-                        <div class="product-card">
-                            <div class="product-img-wrap nav-link" data-route="item_${rel.id}" style="cursor:pointer;">
-                                <span class="badge-cat">${rel.categoryName}</span>
-                                <img src="${rel.image}" alt="${rel.name}">
-                            </div>
-                            <div class="product-info">
-                                <h3 class="product-title nav-link" data-route="item_${rel.id}" style="cursor:pointer;">${rel.name}</h3>
-                                <p class="product-specs-summary">${rel.topWood.split('(')[0]}</p>
-                                <div class="product-bottom">
-                                    <span class="product-price">${rel.priceFormatted}</span>
-                                    <button class="btn-detail nav-link" data-route="item_${rel.id}">상세보기</button>
-                                </div>
-                            </div>
-                        </div>
-                    `).join('')}
-                </div>
-            </div>
-            ` : ''}
         </div>
     `;
 }
@@ -558,7 +273,7 @@ export async function renderMyPage() {
     }
 
     const userProfile = await getUserProfile(user.uid);
-    const phone = userProfile?.phone || user.phone || '010-1234-5678';
+    const phone = userProfile?.phone || user.phone || '';
     const email = user.email || '';
     const displayName = user.displayName || '회원';
 
@@ -568,10 +283,8 @@ export async function renderMyPage() {
         myPosts = await getMyPosts(user.uid);
     } catch (e) {}
 
-    let cartItems = [];
-    try {
-        cartItems = JSON.parse(localStorage.getItem('gg_cart') || '[]');
-    } catch(e) {}
+    const orders = await getMyOrders(user.uid);
+    const inCart = cartCount();
 
     return `
         <div class="page-header">
@@ -600,12 +313,12 @@ export async function renderMyPage() {
                 </div>
                 <div class="mypage-stats-grid">
                     <div class="mypage-stat-box">
-                        <span class="stat-label">보유 적립금</span>
-                        <strong class="stat-value gold">1,000 P</strong>
+                        <span class="stat-label">주문</span>
+                        <strong class="stat-value">${orders.length} 건</strong>
                     </div>
                     <div class="mypage-stat-box">
-                        <span class="stat-label">보유 할인쿠폰</span>
-                        <strong class="stat-value">1 장</strong>
+                        <span class="stat-label">장바구니</span>
+                        <strong class="stat-value">${inCart} 개</strong>
                     </div>
                     <div class="mypage-stat-box">
                         <span class="stat-label">작성한 글</span>
@@ -616,7 +329,7 @@ export async function renderMyPage() {
 
             <!-- 2. Sub-tab Navigation (YoungCart / Gnuboard Standard Mypage) -->
             <div class="mypage-tabs-bar">
-                <button class="mypage-tab-btn active" data-target="tab-orders">📦 최근 주문 / 시연 내역</button>
+                <button class="mypage-tab-btn active" data-target="tab-orders">📦 주문 내역 (${orders.length})</button>
                 <button class="mypage-tab-btn" data-target="tab-posts">📝 내가 쓴 글 (${myPosts.length})</button>
                 <button class="mypage-tab-btn" data-target="tab-profile">⚙️ 회원정보 수정</button>
             </div>
@@ -625,13 +338,13 @@ export async function renderMyPage() {
             <!-- Tab 1: Orders -->
             <div class="mypage-tab-content" id="tab-orders">
                 <div class="mypage-section-head">
-                    <h3 class="mypage-content-title">최근 주문 및 방문 시연 내역</h3>
-                    <span class="mypage-note">최근 접수하신 상품 주문 및 수제 기타 방문 시연 신청 내역입니다.</span>
+                    <h3 class="mypage-content-title">주문 내역</h3>
+                    <span class="mypage-note">회원으로 주문하신 내역입니다. 주문번호를 누르면 상세 내용을 볼 수 있습니다.</span>
                 </div>
-                ${cartItems.length > 0 ? `
+                ${inCart > 0 ? `
                     <div class="mypage-alert-box info">
-                        🛒 현재 장바구니에 <strong>${cartItems.length}개</strong>의 상품/기타가 담겨 있습니다.
-                        <button class="btn-text" id="btn-mypage-view-cart" style="margin-left: 0.8rem; font-weight:700; text-decoration:underline; cursor:pointer;">장바구니 확인하기 &gt;</button>
+                        🛒 현재 장바구니에 <strong>${inCart}개</strong>의 상품이 담겨 있습니다.
+                        <button class="btn-text" data-route="cart" style="margin-left: 0.8rem; font-weight:700; text-decoration:underline; cursor:pointer;">장바구니 확인하기 &gt;</button>
                     </div>
                 ` : ''}
                 <div class="table-responsive">
@@ -646,12 +359,24 @@ export async function renderMyPage() {
                             </tr>
                         </thead>
                         <tbody>
+                            ${orders.length ? orders.map(o => {
+                                const r = escapeHtml(buildRoute('order_view', { id: o.id }));
+                                const first = o.items?.[0]?.name || '';
+                                const more = (o.items?.length || 0) > 1 ? ` 외 ${o.items.length - 1}건` : '';
+                                return `<tr>
+                                    <td><a href="#${r}" data-route="${r}">${escapeHtml(o.orderNo)}</a></td>
+                                    <td>${escapeHtml(first + more)}</td>
+                                    <td>${escapeHtml(o.date)}</td>
+                                    <td>${formatWon(o.total)}</td>
+                                    <td>${escapeHtml(o.status)}</td>
+                                </tr>`;
+                            }).join('') : `
                             <tr>
                                 <td colspan="5" class="empty-table-cell">
-                                    <p>최근 접수된 주문 및 시연 내역이 없습니다.</p>
-                                    <button class="btn-primary" data-route="product_10" style="margin-top: 0.8rem; padding: 0.5rem 1.2rem; font-size: 0.85rem;">그랑기타 명기 라인업 둘러보기</button>
+                                    <p>주문 내역이 없습니다.</p>
+                                    <button class="btn-primary" data-route="product_10" style="margin-top: 0.8rem; padding: 0.5rem 1.2rem; font-size: 0.85rem;">상품 둘러보기</button>
                                 </td>
-                            </tr>
+                            </tr>`}
                         </tbody>
                     </table>
                 </div>
@@ -719,6 +444,27 @@ export async function renderMyPage() {
 }
 
 export function attachPageEvents() {
+    // 메인 추천 상품 (원본 카탈로그의 기타 라인업)
+    const homeGrid = document.querySelector('[data-home-products]');
+    if (homeGrid) {
+        loadCatalog().then(catalog => {
+            const ids = catalog.categories.filter(c => ['10', '20', '30', '40'].includes(c.id)).flatMap(c => c.items);
+            homeGrid.innerHTML = ids.map(id => catalog.items[id]).filter(Boolean).map(p => {
+                const r = escapeHtml(`item_${p.id}`);
+                return `<li class="sh-card">
+                    <a href="#${r}" data-route="${r}" class="sh-card-img">
+                        ${p.images?.[0] ? `<img src="${escapeHtml(p.images[0])}" alt="" loading="lazy">` : ''}
+                        ${p.soldout ? '<span class="sh-soldout-badge">품절</span>' : ''}
+                    </a>
+                    <a href="#${r}" data-route="${r}" class="sh-card-name">${escapeHtml(p.name)}</a>
+                    ${p.subtitle ? `<p class="sh-card-sub">${escapeHtml(p.subtitle)}</p>` : ''}
+                    <strong class="sh-card-price">${formatWon(p.price)}</strong>
+                </li>`;
+            }).join('');
+            homeGrid.removeAttribute('aria-busy');
+        }).catch(() => { homeGrid.innerHTML = ''; });
+    }
+
     // Hero Slider Carousel
     const slides = document.querySelectorAll('.hero-slide');
     const dots = document.querySelectorAll('.hero-dot');
@@ -775,64 +521,6 @@ export function attachPageEvents() {
 
         resetTimer();
     }
-    // Gallery thumbnail switcher
-    document.querySelectorAll('.item-thumb-btn').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            const thumb = e.currentTarget;
-            const imgSrc = thumb.getAttribute('data-img-src');
-            const mainImg = document.getElementById('main-item-image');
-            if (mainImg && imgSrc) {
-                mainImg.src = imgSrc;
-                document.querySelectorAll('.item-thumb-btn').forEach(t => {
-                    t.style.border = '1px solid var(--border-light)';
-                    t.style.opacity = '0.65';
-                });
-                thumb.style.border = '2px solid var(--accent-gold)';
-                thumb.style.opacity = '1';
-            }
-        });
-    });
-
-    // Detail page tab switching
-    document.querySelectorAll('.item-tab-btn').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            const targetId = e.currentTarget.getAttribute('data-target');
-            document.querySelectorAll('.item-tab-btn').forEach(b => {
-                b.classList.remove('active');
-                b.style.color = 'var(--text-secondary)';
-                b.style.fontWeight = '400';
-                b.style.borderBottom = 'none';
-            });
-            e.currentTarget.classList.add('active');
-            e.currentTarget.style.color = 'var(--accent-gold)';
-            e.currentTarget.style.fontWeight = '700';
-            e.currentTarget.style.borderBottom = '3px solid var(--accent-gold)';
-
-            if (targetId) {
-                const targetElem = document.getElementById(targetId);
-                if (targetElem) {
-                    targetElem.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }
-            }
-        });
-    });
-
-    // Add to cart on item detail page
-    document.getElementById('btn-add-to-cart-page')?.addEventListener('click', (e) => {
-        const id = e.target.getAttribute('data-id');
-        if (id) addToCart(id, 1);
-    });
-
-    // Buy now on item detail page
-    document.getElementById('btn-buy-now')?.addEventListener('click', (e) => {
-        const id = e.target.getAttribute('data-id');
-        if (id) {
-            addToCart(id, 1);
-            openModal('cart-modal');
-        }
-    });
-
-
     // ----------------------------------------------------------------------
     // MyPage Interaction Handlers
     // ----------------------------------------------------------------------
@@ -865,11 +553,6 @@ export function attachPageEvents() {
                 activeContent.classList.add('active');
             }
         });
-    });
-
-    // MyPage quick action buttons
-    document.getElementById('btn-mypage-view-cart')?.addEventListener('click', () => {
-        openModal('cart-modal');
     });
 
     // Password Reset Email Trigger in MyPage
