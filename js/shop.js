@@ -400,10 +400,13 @@ export async function deleteItemPost(post, user) {
 }
 
 export async function loadItemSecret(post, user) {
-    if (!user?.uid || user.uid !== post.uid || !isFirestoreAvailable || !db) return null;
+    // 작성자 본인과 관리자만 읽을 수 있다 (보안 규칙으로 강제)
+    if (!user?.uid || !isFirestoreAvailable || !db) return null;
     try {
         const snap = await getDoc(doc(db, getCol('item_secrets'), post.id));
-        return snap.exists() ? snap.data().content : null;
+        if (!snap.exists()) return null;
+        const d = snap.data();
+        return { content: d.content || '', answer: d.answer || '' };
     } catch {
         return null;
     }

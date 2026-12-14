@@ -21,6 +21,7 @@ import {
     increment,
     getCol
 } from './firebase.js?v=71';
+import { isAdmin, ADMIN_NAME, loadHiddenPosts, hideArchivePost } from './admin.js?v=71';
 import { formatDate } from './utils.js?v=71';
 
 // --------------------------------------------------------------------------
@@ -187,13 +188,26 @@ function sortPosts(list) {
 
 /** 게시판의 모든 글(공지 포함)을 원본 순서대로 돌려준다. */
 export async function getAllPosts(board) {
-    const [archive, fresh, counts] = await Promise.all([
+    const [archiveAll, fresh, counts, hidden] = await Promise.all([
         loadArchive(board),
         loadNewPosts(board),
         loadViewCounts(board),
+        loadHiddenPosts(),
     ]);
+    // 관리자가 숨긴 원본 글은 뺀다.
+    const archive = archiveAll.filter(p => !hidden.has(p.id));
+    // 원본 글에 단 새 답글은 그 원본 글 바로 아래로 보낸다.
+    const archiveIds = new Set(archive.map(p => p.id));
+    const toArchive = fresh.filter(p => p.replyTo && archiveIds.has(p.replyTo));
+    const ordered = [];
+    for (const p of archive) {
+        ordered.push(p);
+        toArchive.filter(r => r.replyTo === p.id)
+            .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
+            .forEach(r => ordered.push(r));
+    }
     // 원본 글은 원본 목록 순서(답글 위치 포함)를 그대로 쓰고, 새 글은 그 앞에 둔다.
-    const merged = [...sortPosts(fresh), ...archive].map(p => ({
+    const merged = [...sortPosts(fresh.filter(p => !toArchive.includes(p))), ...ordered].map(p => ({
         ...p,
         views: (p.views || 0) + (counts.get(p.id) || 0),
     }));
@@ -282,21 +296,23 @@ function permissionMessage(err) {
 }
 
 /** 회원 글쓰기. user는 auth.js의 getCurrentUser() 결과. */
-export async function addBoardPost(board, user, { title, content, secret = false, replyTo = null, youtube = null }) {
+export async function addBoardPost(board, user, { title, content, secret = false, replyTo = null, youtube = null, notice = false, reader = null }) {
     if (!user?.uid) return { success: false, error: '로그인 후 작성할 수 있습니다.' };
+    const admin = isAdmin(user);
     const { date, time } = nowParts();
     const data = {
         board,
         title: String(title).slice(0, 200),
         content: String(content).slice(0, 20000),
-        author: String(user.displayName || '회원').slice(0, 50),
+        author: admin ? ADMIN_NAME : String(user.displayName || '회원').slice(0, 50),
         uid: user.uid,
         secret: !!secret,
-        replyTo,
-        youtube,
+        replyTo: admin ? replyTo : null,
+        youtube: admin ? youtube : null,
         date,
         time,
     };
+    if (admin && notice) data.notice = true;
     if (isFirestoreAvailable && db) {
         try {
             const body = data.content;
@@ -306,7 +322,9 @@ export async function addBoardPost(board, user, { title, content, secret = false
                 createdAt: serverTimestamp(),
             });
             if (data.secret) {
-                await setDoc(doc(db, getCol('board_secrets'), ref.id), { uid: user.uid, content: body });
+                // 비밀글에 단 관리자 답글은 원글 작성자(reader)도 읽을 수 있다.
+                await setDoc(doc(db, getCol('board_secrets'), ref.id),
+                    admin && reader ? { uid: user.uid, content: body, reader } : { uid: user.uid, content: body });
             }
             return { success: true, id: ref.id };
         } catch (err) {
@@ -320,7 +338,11 @@ export async function addBoardPost(board, user, { title, content, secret = false
 }
 
 export async function deleteBoardPost(post, user) {
-    if (!user?.uid || user.uid !== post.uid) return { success: false, error: '본인이 쓴 글만 삭제할 수 있습니다.' };
+    const admin = isAdmin(user);
+    if (post.source === 'archive') {
+        return admin ? hideArchivePost(post) : { success: false, error: '삭제할 수 없는 글입니다.' };
+    }
+    if (!user?.uid || (user.uid !== post.uid && !admin)) return { success: false, error: '본인이 쓴 글만 삭제할 수 있습니다.' };
     if (isFirestoreAvailable && db && !post.id.startsWith('local-')) {
         try {
             if (post.secret) {
@@ -357,7 +379,7 @@ export async function addComment(post, user, content) {
 }
 
 export async function deleteComment(comment, user) {
-    if (!user?.uid || user.uid !== comment.uid) return { success: false, error: '본인이 쓴 댓글만 삭제할 수 있습니다.' };
+    if (!user?.uid || (user.uid !== comment.uid && !isAdmin(user))) return { success: false, error: '본인이 쓴 댓글만 삭제할 수 있습니다.' };
     try {
         await deleteDoc(doc(db, getCol('board_comments'), comment.id));
         return { success: true };
@@ -366,9 +388,9 @@ export async function deleteComment(comment, user) {
     }
 }
 
-/** 비밀글 본문: 작성자 본인만 읽을 수 있다(보안 규칙으로 강제). */
+/** 비밀글 본문: 작성자 본인, 관리자, 관리자 답글을 받은 원글 작성자만 (보안 규칙으로 강제). */
 export async function loadSecretContent(post, user) {
-    if (post.source !== 'new' || !user?.uid || user.uid !== post.uid) return null;
+    if (post.source !== 'new' || !user?.uid) return null;
     if (!isFirestoreAvailable || !db) return post.content || null;
     try {
         const snap = await getDoc(doc(db, getCol('board_secrets'), post.id));

@@ -17,6 +17,7 @@ import {
     loadSecretContent,
 } from '../boards.js?v=71';
 import { getCurrentUser } from '../auth.js?v=71';
+import { isAdmin } from '../admin.js?v=71';
 import { openModal } from './modals.js?v=71';
 import { escapeHtml, textToHtml, buildRoute } from '../utils.js?v=71';
 
@@ -75,6 +76,7 @@ function postRoute(board, id) {
 
 function canWrite(board, user) {
     const cfg = BOARDS[board];
+    if (isAdmin(user)) return true;
     return cfg.write === 'member' && !!user;
 }
 
@@ -400,7 +402,7 @@ function renderComments(post, user) {
                         <div class="bd-cmt-meta">
                             <strong>${escapeHtml(c.author)}</strong>
                             <span>${escapeHtml(c.date)}</span>
-                            ${c.source === 'new' && user && user.uid === c.uid
+                            ${c.source === 'new' && user && (user.uid === c.uid || isAdmin(user))
                                 ? `<button type="button" class="bd-link-btn" data-board-action="delete-comment" data-comment-id="${escapeHtml(c.id)}">삭제</button>` : ''}
                         </div>
                         <p class="bd-cmt-body">${textToHtml(c.content)}</p>
@@ -464,7 +466,9 @@ export async function renderBoardPost(board, id) {
             <a href="#${escapeHtml(postRoute(board, p.id))}" data-route="${escapeHtml(postRoute(board, p.id))}">${titleBadges(p)}${escapeHtml(p.title)}</a>
         </li>` : '';
 
+    const admin = isAdmin(user);
     const mine = post.source === 'new' && user && user.uid === post.uid;
+    const replyRoute = escapeHtml(buildRoute('write', { b: board, reply: post.id }));
 
     return `
         <div class="board-container bd-page-${escapeHtml(board)}">
@@ -487,7 +491,8 @@ export async function renderBoardPost(board, id) {
             </ul>
             <div class="bd-view-actions">
                 <a href="#${cfg.route}" data-route="${cfg.route}" class="bd-btn">목록</a>
-                ${mine ? `<button type="button" class="bd-btn bd-btn-danger" data-board-action="delete-post">삭제</button>` : ''}
+                ${admin && !post.notice ? `<a href="#${replyRoute}" data-route="${replyRoute}" class="bd-btn">답글</a>` : ''}
+                ${mine || admin ? `<button type="button" class="bd-btn bd-btn-danger" data-board-action="delete-post">${post.source === 'archive' ? '삭제(숨김)' : '삭제'}</button>` : ''}
                 ${canWrite(board, user) ? `<a href="#${escapeHtml(buildRoute('write', { b: board }))}" data-route="${escapeHtml(buildRoute('write', { b: board }))}" class="btn-board-primary">글쓰기</a>` : ''}
             </div>
             ${renderComments(post, user)}
@@ -497,11 +502,12 @@ export async function renderBoardPost(board, id) {
 // --------------------------------------------------------------------------
 // 글쓰기 페이지
 // --------------------------------------------------------------------------
-export function renderBoardWrite(board) {
+export async function renderBoardWrite(board, params = new URLSearchParams()) {
     const cfg = BOARDS[board];
     const user = getCurrentUser();
     if (!cfg) return '<div class="board-container"><p class="bd-empty">게시판을 찾을 수 없습니다.</p></div>';
-    if (cfg.write !== 'member') {
+    const admin = isAdmin(user);
+    if (cfg.write !== 'member' && !admin) {
         return `<div class="board-container">${renderHeader(board, '글쓰기')}<p class="bd-empty">이 게시판은 관리자만 글을 쓸 수 있습니다.</p></div>`;
     }
     if (!user) {
@@ -514,23 +520,43 @@ export function renderBoardWrite(board) {
                 </div>
             </div>`;
     }
+    // 관리자 답글
+    let parent = null;
+    if (admin && params.get('reply')) {
+        parent = (await getPost(board, params.get('reply')))?.post || null;
+    }
+    const replyTitle = parent ? `Re: ${parent.title}`.slice(0, 200) : '';
     return `
         <div class="board-container">
-            ${renderHeader(board, '글쓰기')}
-            <form class="bd-write" data-board-write="${escapeHtml(board)}">
-                <p class="bd-write-author">작성자 <strong>${escapeHtml(user.displayName || '회원')}</strong></p>
+            ${renderHeader(board, parent ? '답글쓰기' : '글쓰기')}
+            <form class="bd-write" data-board-write="${escapeHtml(board)}"${parent ? ` data-reply-to="${escapeHtml(parent.id)}"` : ''}>
+                <p class="bd-write-author">작성자 <strong>${escapeHtml(admin ? '그랑기타 (관리자)' : (user.displayName || '회원'))}</strong></p>
+                ${parent ? `<p class="bd-write-reply">원글: ${escapeHtml(parent.title)}</p>` : ''}
                 <label for="bd-w-title">제목 <span aria-hidden="true">*</span></label>
-                <input id="bd-w-title" name="title" type="text" maxlength="200" required>
+                <input id="bd-w-title" name="title" type="text" maxlength="200" required value="${escapeHtml(replyTitle)}">
+                ${admin && cfg.skin === 'movie' && !parent ? `
+                    <label for="bd-w-youtube">YouTube 주소</label>
+                    <input id="bd-w-youtube" name="youtube" type="url" placeholder="https://www.youtube.com/watch?v=...">` : ''}
                 <label for="bd-w-content">내용 <span aria-hidden="true">*</span></label>
                 <textarea id="bd-w-content" name="content" rows="12" maxlength="20000" required></textarea>
+                ${admin && !parent ? '<label class="bd-check"><input type="checkbox" name="notice"> 공지로 올리기 (목록 맨 위)</label>' : ''}
                 ${cfg.secret ? `
-                    <label class="bd-check"><input type="checkbox" name="secret"> 비밀글 (작성자 본인만 볼 수 있습니다)</label>` : ''}
+                    <label class="bd-check"><input type="checkbox" name="secret"${parent?.secret ? ' checked' : ''}> 비밀글 (${parent ? '원글 작성자와 관리자만' : '작성자 본인만'} 볼 수 있습니다)</label>` : ''}
                 <div class="bd-view-actions">
                     <a href="#${cfg.route}" data-route="${cfg.route}" class="bd-btn">취소</a>
                     <button type="submit" class="btn-board-primary">작성완료</button>
                 </div>
             </form>
         </div>`;
+}
+
+/** YouTube 주소나 영상 id에서 11자리 id만 꺼낸다. */
+function youtubeId(value) {
+    const v = String(value || '').trim();
+    if (!v) return null;
+    if (/^[\w-]{11}$/.test(v)) return v;
+    const m = v.match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/);
+    return m ? m[1] : undefined;
 }
 
 // --------------------------------------------------------------------------
@@ -566,12 +592,28 @@ export function attachBoardEvents(root, navigate, context = {}) {
             alert('제목과 내용을 입력해 주세요.');
             return;
         }
+        const youtube = youtubeId(form.youtube?.value);
+        if (youtube === undefined) {
+            alert('YouTube 주소를 확인해 주세요.');
+            return;
+        }
+        const replyTo = form.getAttribute('data-reply-to');
+        const secret = !!form.secret?.checked;
+        let reader = null;
+        if (replyTo && secret) {
+            const parent = (await getPost(board, replyTo))?.post;
+            reader = parent?.source === 'new' ? parent.uid : null;
+        }
         const btn = form.querySelector('button[type="submit"]');
         btn.disabled = true;
         const res = await addBoardPost(board, getCurrentUser(), {
             title,
             content,
-            secret: !!form.secret?.checked,
+            secret,
+            notice: !!form.notice?.checked,
+            youtube,
+            replyTo,
+            reader,
         });
         btn.disabled = false;
         if (res.success) navigate(postRoute(board, res.id));

@@ -26,6 +26,8 @@ import {
     getCol,
     currentDbEnv
 } from './firebase.js?v=71';
+import { isAdmin } from './admin.js?v=71';
+import { escapeHtml, sha256Hex } from './utils.js?v=71';
 
 let currentUser = null;
 
@@ -116,6 +118,12 @@ export async function loginWithEmail(email, password) {
     try {
         const res = await signInWithEmailAndPassword(auth, email.trim(), password);
         const u = res.user;
+        // 예전에 가입한 회원도 아이디 찾기가 되도록 조회 문서를 채워 둔다
+        if (isFirestoreAvailable && db) {
+            getDoc(doc(db, getCol('users'), u.uid))
+                .then(p => p.exists() && saveIdLookup(u.uid, p.data().name, p.data().phone, u.email))
+                .catch(() => {});
+        }
         currentUser = {
             uid: u.uid,
             displayName: u.displayName || u.email?.split('@')[0] || "회원",
@@ -188,6 +196,7 @@ export async function registerWithEmail(email, password, name, phone) {
                     phone: cleanPhone,
                     createdAt: serverTimestamp()
                 });
+                await saveIdLookup(u.uid, cleanName, cleanPhone, cleanEmail);
             } catch (dbErr) {
                 console.warn("Firestore user profile save notice:", dbErr);
             }
@@ -224,6 +233,22 @@ export async function registerWithEmail(email, password, name, phone) {
     }
 }
 
+// 아이디 찾기용 조회 문서: id_lookup/{sha256(이름|전화번호 숫자)} = { accounts: { uid: 가린 이메일 } }
+async function lookupKey(name, phoneDigits) {
+    return sha256Hex(`${String(name).trim()}|${String(phoneDigits).replace(/[^0-9]/g, '')}`);
+}
+
+async function saveIdLookup(uid, name, phone, email) {
+    const digits = String(phone || '').replace(/[^0-9]/g, '');
+    if (!isFirestoreAvailable || !db || !uid || !name || !digits || !email) return;
+    try {
+        await setDoc(doc(db, getCol('id_lookup'), await lookupKey(name, digits)),
+            { accounts: { [uid]: maskEmail(email) } }, { merge: true });
+    } catch (e) {
+        console.warn("id lookup save notice:", e);
+    }
+}
+
 // 4. Find ID (Email) by Name and Phone
 export async function findId(name, phone) {
     const cleanName = (name || '').trim();
@@ -233,23 +258,13 @@ export async function findId(name, phone) {
         throw new Error("성함과 연락처를 모두 입력해주세요.");
     }
 
-    // A. Query Firestore 'users' collection
+    // A. 이름+전화번호 해시로 만든 조회 문서 (가린 이메일만 들어 있다)
     if (isFirestoreAvailable && db) {
         try {
-            const usersRef = collection(db, getCol('users'));
-            const q = query(usersRef, where('name', '==', cleanName));
-            const snapshot = await getDocs(q);
-            const matches = [];
-            snapshot.forEach(docSnap => {
-                const data = docSnap.data();
-                const docPhoneDigits = (data.phone || '').replace(/[^0-9]/g, '');
-                if (docPhoneDigits === cleanPhoneDigits) {
-                    matches.push(data.email);
-                }
-            });
-
-            if (matches.length > 0) {
-                return { success: true, emails: matches };
+            const snap = await getDoc(doc(db, getCol('id_lookup'), await lookupKey(cleanName, cleanPhoneDigits)));
+            const emails = snap.exists() ? Object.values(snap.data().accounts || {}) : [];
+            if (emails.length > 0) {
+                return { success: true, emails };
             }
         } catch (e) {
             console.warn("Firestore findId notice:", e);
@@ -265,7 +280,7 @@ export async function findId(name, phone) {
             (u.phone || '').replace(/[^0-9]/g, '') === cleanPhoneDigits
         );
         if (found.length > 0) {
-            return { success: true, emails: found.map(u => u.email) };
+            return { success: true, emails: found.map(u => maskEmail(u.email)) };
         }
     } catch (e) {}
 
@@ -383,6 +398,7 @@ export async function updateUserProfile({ displayName, phone }) {
                 phone: cleanPhone,
                 updatedAt: serverTimestamp()
             }, { merge: true });
+            await saveIdLookup(currentUser.uid, cleanName, cleanPhone, currentUser.email);
         } catch (e) {
             console.warn("Firestore updateUserProfile notice:", e);
         }
@@ -454,10 +470,11 @@ export function updateAuthUI(user) {
     if (userActionsContainer) {
         if (user) {
             userActionsContainer.innerHTML = `
+                ${isAdmin(user) ? '<button class="btn-text highlight" data-route="admin" title="관리자 페이지">ADMIN</button>' : ''}
                 <button class="btn-text highlight btn-mypage-link" id="btn-open-mypage" data-route="mypage" title="마이페이지">MY PAGE</button>
-                <div class="user-logged-badge" id="btn-user-badge-mypage" data-route="mypage" style="cursor:pointer;" title="마이페이지로 이동 (${user.email || ''})">
-                    ${user.photoURL ? `<img src="${user.photoURL}" alt="${user.displayName}" class="user-avatar-circle" onerror="this.style.display='none'">` : '<span class="user-avatar-placeholder">👤</span>'}
-                    <span class="user-display-name"><strong>${user.displayName}</strong>님</span>
+                <div class="user-logged-badge" id="btn-user-badge-mypage" data-route="mypage" style="cursor:pointer;" title="마이페이지로 이동 (${escapeHtml(user.email || '')})">
+                    ${user.photoURL ? `<img src="${escapeHtml(user.photoURL)}" alt="" class="user-avatar-circle" onerror="this.style.display='none'">` : '<span class="user-avatar-placeholder">👤</span>'}
+                    <span class="user-display-name"><strong>${escapeHtml(user.displayName)}</strong>님</span>
                 </div>
                 <button class="btn-text btn-logout" id="btn-do-logout">LOGOUT</button>
                 <button class="btn-cart" id="btn-open-cart" data-route="cart" aria-label="장바구니">
@@ -500,19 +517,23 @@ export function updateAuthUI(user) {
             mobileUserInfo.innerHTML = `
                 <div style="display:flex; align-items:center; justify-content:space-between; width:100%; gap:0.5rem;">
                     <div style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;" data-route="mypage">
-                        <span class="m-user-icon">${user.photoURL ? `<img src="${user.photoURL}" class="user-avatar-circle mini">` : '👤'}</span>
-                        <span class="m-user-title"><strong>${user.displayName}</strong>님</span>
+                        <span class="m-user-icon">${user.photoURL ? `<img src="${escapeHtml(user.photoURL)}" alt="" class="user-avatar-circle mini">` : '👤'}</span>
+                        <span class="m-user-title"><strong>${escapeHtml(user.displayName)}</strong>님</span>
                     </div>
+                    ${isAdmin(user) ? '<button class="btn-text" style="font-size:0.75rem; color:var(--accent-burgundy); border:1px solid var(--border-gold); padding:0.2rem 0.5rem; border-radius:3px;" data-route="admin">ADMIN</button>' : ''}
                     <button class="btn-text" style="font-size:0.75rem; color:var(--primary-color); border:1px solid var(--border-color); padding:0.2rem 0.5rem; border-radius:3px;" data-route="mypage">MY PAGE</button>
                 </div>
             `;
-            mobileUserInfo.querySelectorAll('[data-route="mypage"]').forEach(el => {
+            mobileUserInfo.querySelectorAll('[data-route]').forEach(el => {
                 el.addEventListener('click', (e) => {
                     e.preventDefault();
+                    e.stopPropagation();
                     const navMenu = document.getElementById('navigation');
                     if (navMenu) navMenu.classList.remove('mobile-open');
+                    const btn = document.getElementById('btn-mobile-nav');
+                    if (btn) btn.textContent = '☰';
                     if (window.app && window.app.navigate) {
-                        window.app.navigate('mypage');
+                        window.app.navigate(el.getAttribute('data-route'));
                     }
                 });
             });
