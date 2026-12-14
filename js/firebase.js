@@ -18,6 +18,7 @@ import {
     orderBy, 
     limit, 
     serverTimestamp,
+    increment,
     onSnapshot 
 } from 'https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js';
 
@@ -197,6 +198,7 @@ export {
     orderBy, 
     limit, 
     serverTimestamp,
+    increment,
     onSnapshot,
     signInWithPopup,
     GoogleAuthProvider,

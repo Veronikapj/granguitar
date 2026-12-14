@@ -1,7 +1,119 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Users collection (회원 프로필 및 아이디 찾기 - prod & dev)
+
+    function isOwner(data) {
+      return request.auth != null && data.uid == request.auth.uid;
+    }
+
+    // 관리자처럼 보이는 이름은 회원 글에 쓰지 못한다.
+    function allowedAuthor(name) {
+      return name is string && name.size() > 0 && name.size() <= 50
+        && !(name in ['그랑기타', '최고관리자', '관리자', 'granguitar']);
+    }
+
+    function validNewPost(d) {
+      return request.auth != null
+        && d.keys().hasOnly(['board', 'title', 'content', 'author', 'uid', 'secret', 'replyTo', 'youtube', 'date', 'time', 'createdAt'])
+        && d.uid == request.auth.uid
+        && d.board in ['concert', 'review', 'qna', 'music']
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 200
+        && d.content is string && d.content.size() <= 20000
+        && allowedAuthor(d.author)
+        && d.secret is bool
+        && (d.secret == false || (d.board == 'qna' && d.content == ''))
+        && d.replyTo == null
+        && d.youtube == null
+        && d.date is string && d.date.size() <= 10
+        && d.time is string && d.time.size() <= 5
+        && d.createdAt == request.time;
+    }
+
+    function validNewComment(d) {
+      return request.auth != null
+        && d.keys().hasOnly(['postId', 'board', 'author', 'uid', 'content', 'date', 'createdAt'])
+        && d.uid == request.auth.uid
+        && d.postId is string && d.postId.size() <= 100
+        && d.board is string && d.board.size() <= 20
+        && allowedAuthor(d.author)
+        && d.content is string && d.content.size() > 0 && d.content.size() <= 2000
+        && d.date is string && d.date.size() <= 16
+        && d.createdAt == request.time;
+    }
+
+    // ---- 게시판 (운영) ----
+    match /board_posts/{postId} {
+      allow read: if true;
+      allow create: if validNewPost(request.resource.data);
+      allow delete: if isOwner(resource.data);
+      allow update: if false;
+    }
+    match /board_secrets/{postId} {
+      allow read, delete: if isOwner(resource.data);
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['uid', 'content'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.content is string
+        && request.resource.data.content.size() <= 20000
+        && get(/databases/$(database)/documents/board_posts/$(postId)).data.uid == request.auth.uid
+        && get(/databases/$(database)/documents/board_posts/$(postId)).data.secret == true;
+      allow update: if false;
+    }
+    match /board_comments/{commentId} {
+      allow read: if true;
+      allow create: if validNewComment(request.resource.data);
+      allow delete: if isOwner(resource.data);
+      allow update: if false;
+    }
+    match /post_views/{postId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['board', 'count'])
+        && request.resource.data.board is string
+        && request.resource.data.board.size() <= 20
+        && request.resource.data.count == 1;
+      allow update: if request.resource.data.keys().hasOnly(['board', 'count'])
+        && request.resource.data.board == resource.data.board
+        && request.resource.data.count == resource.data.count + 1;
+      allow delete: if false;
+    }
+
+    // ---- 게시판 (개발) ----
+    match /dev_board_posts/{postId} {
+      allow read: if true;
+      allow create: if validNewPost(request.resource.data);
+      allow delete: if isOwner(resource.data);
+      allow update: if false;
+    }
+    match /dev_board_secrets/{postId} {
+      allow read, delete: if isOwner(resource.data);
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['uid', 'content'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.content is string
+        && request.resource.data.content.size() <= 20000
+        && get(/databases/$(database)/documents/dev_board_posts/$(postId)).data.uid == request.auth.uid
+        && get(/databases/$(database)/documents/dev_board_posts/$(postId)).data.secret == true;
+      allow update: if false;
+    }
+    match /dev_board_comments/{commentId} {
+      allow read: if true;
+      allow create: if validNewComment(request.resource.data);
+      allow delete: if isOwner(resource.data);
+      allow update: if false;
+    }
+    match /dev_post_views/{postId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['board', 'count'])
+        && request.resource.data.board is string
+        && request.resource.data.board.size() <= 20
+        && request.resource.data.count == 1;
+      allow update: if request.resource.data.keys().hasOnly(['board', 'count'])
+        && request.resource.data.board == resource.data.board
+        && request.resource.data.count == resource.data.count + 1;
+      allow delete: if false;
+    }
+
+    // ---- 회원 프로필 (기존 규칙 유지: 회원 등급 작업에서 정리 예정) ----
     match /users/{userId} {
       allow read, write: if true;
     }
@@ -9,50 +121,15 @@ service cloud.firestore {
       allow read, write: if true;
     }
 
-    // Reviews collection (체험단 및 연주자 리뷰 - prod & dev)
-    match /reviews/{document} {
-      allow read: if true;
-      allow create: if request.resource.data.title is string && request.resource.data.content is string;
-      allow update, delete: if true;
-    }
-    match /dev_reviews/{document} {
-      allow read: if true;
-      allow create: if request.resource.data.title is string && request.resource.data.content is string;
-      allow update, delete: if true;
-    }
-
-    // Q&A collection (1:1 질문과 답변 - prod & dev)
-    match /qna/{document} {
-      allow read: if true;
-      allow create: if request.resource.data.title is string && request.resource.data.content is string;
-      allow update, delete: if true;
-    }
-    match /dev_qna/{document} {
-      allow read: if true;
-      allow create: if request.resource.data.title is string && request.resource.data.content is string;
-      allow update, delete: if true;
-    }
-
-    // A/S Requests collection (수리 및 점검 신청 - prod & dev)
-    match /as_requests/{document} {
-      allow read: if true;
-      allow create: if request.resource.data.name is string;
-      allow update, delete: if true;
-    }
-    match /dev_as_requests/{document} {
-      allow read: if true;
-      allow create: if request.resource.data.name is string;
-      allow update, delete: if true;
-    }
-
-    // Articles collection (공지사항 / 뉴스 / 연주회 - prod & dev)
-    match /articles/{document} {
-      allow read: if true;
-      allow create, update, delete: if true;
-    }
-    match /dev_articles/{document} {
-      allow read: if true;
-      allow create, update, delete: if true;
-    }
+    // ---- 이전 게시판 컬렉션: 더 이상 쓰지 않으므로 쓰기 차단 ----
+    match /reviews/{document} { allow read: if true; allow write: if false; }
+    match /dev_reviews/{document} { allow read: if true; allow write: if false; }
+    match /qna/{document} { allow read: if true; allow write: if false; }
+    match /dev_qna/{document} { allow read: if true; allow write: if false; }
+    match /articles/{document} { allow read: if true; allow write: if false; }
+    match /dev_articles/{document} { allow read: if true; allow write: if false; }
+    // A/S 접수는 이름·연락처가 들어 있어 읽기도 막는다
+    match /as_requests/{document} { allow read, write: if false; }
+    match /dev_as_requests/{document} { allow read, write: if false; }
   }
 }

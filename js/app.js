@@ -7,8 +7,7 @@ import {
     initPopups, 
     updateCartBadge, 
     renderCartModal, 
-    initAuthModal,
-    initBoardModals 
+    initAuthModal
 } from './components/modals.js?v=70';
 import { 
     renderHome, 
@@ -17,20 +16,16 @@ import {
     renderAboutLocation, 
     renderProductCategory, 
     renderItemDetail,
-    renderNewsPage, 
-    renderCommunityReview, 
-    renderCommunityQnA,
     renderCommunityFaq, 
-    renderCommunityMovie, 
-    renderCommunityMusic, 
-    renderSupportAs, 
-    renderSupportGuitar, 
     renderMyPage,
     attachPageEvents 
 } from './components/pages.js?v=70';
 import { productsData } from './data.js?v=70';
-import { seedInitialDataIfNeeded } from './db.js?v=70';
 import { initAuth } from './auth.js?v=70';
+import { BOARDS, ROUTE_TO_BOARD } from './boards.js?v=70';
+import { renderBoardList, renderBoardPost, renderBoardWrite, attachBoardEvents } from './components/board.js?v=70';
+import { renderTermsPage } from './components/terms.js?v=70';
+import { parseRoute } from './utils.js?v=70';
 
 class GranGuitarApp {
     constructor() {
@@ -65,8 +60,6 @@ class GranGuitarApp {
         renderCartModal();
         initAuthModal();
         initAuth();
-        initBoardModals();
-        seedInitialDataIfNeeded();
 
         // 4. Render initial route from URL hash or fallback to home
         const initialHash = window.location.hash.replace('#', '');
@@ -83,117 +76,83 @@ class GranGuitarApp {
 
     async navigate(route, pushState = true) {
         if (!route || route.startsWith('tab-')) return;
-        
-        const validRoutes = [
+
+        const { name, params } = parseRoute(route);
+        const staticRoutes = [
             'home', 'about_company', 'about_luthier', 'about_location',
             'product_10', 'product_20', 'product_30', 'product_40', 'product_50',
-            'news_news', 'news_notice', 'news_concert',
-            'community_review', 'community_qna', 'community_faq', 'community_movie', 'community_music',
-            'support_as', 'support_guitar',
-            'mypage'
+            'community_faq', 'mypage', 'privacy', 'provision', 'post', 'write'
         ];
-
-        const isItemRoute = route.startsWith('item_');
-        if (!isItemRoute && !validRoutes.includes(route)) {
+        const board = ROUTE_TO_BOARD[name];
+        if (!board && !name.startsWith('item_') && !staticRoutes.includes(name)) {
             return;
         }
 
         this.currentRoute = route;
-        if (pushState) {
+        if (pushState === 'replace') {
+            history.replaceState({ route }, '', `#${route}`);
+        } else if (pushState) {
             history.pushState({ route }, '', `#${route}`);
         }
 
         let html = '';
+        let boardContext = null;
+        let navRoute = name;
 
-        if (route.startsWith('item_')) {
-            const productId = route.replace('item_', '');
-            html = renderItemDetail(productId);
+        if (board) {
+            html = await renderBoardList(board, params);
+            boardContext = {};
+        } else if (name === 'post' || name === 'write') {
+            const b = params.get('b');
+            if (!BOARDS[b]) {
+                html = renderHome();
+            } else if (name === 'post') {
+                html = await renderBoardPost(b, params.get('id'));
+                boardContext = { board: b, postId: params.get('id') };
+            } else {
+                html = renderBoardWrite(b);
+                boardContext = { board: b };
+            }
+            navRoute = BOARDS[b]?.route || 'home';
+        } else if (name.startsWith('item_')) {
+            html = renderItemDetail(name.replace('item_', ''));
         } else {
-            switch (route) {
-                case 'home':
-                    html = renderHome();
-                    break;
-
-                // ABOUT US (3 Submenus)
-                case 'about_company':
-                    html = renderAboutCompany();
-                    break;
-                case 'about_luthier':
-                    html = renderAboutLuthier();
-                    break;
-                case 'about_location':
-                    html = renderAboutLocation();
-                    break;
-
-                // PRODUCT (5 Submenus)
+            switch (name) {
+                case 'home': html = renderHome(); break;
+                case 'about_company': html = renderAboutCompany(); break;
+                case 'about_luthier': html = renderAboutLuthier(); break;
+                case 'about_location': html = renderAboutLocation(); break;
                 case 'product_10':
-                    html = renderProductCategory('10');
-                    break;
                 case 'product_20':
-                    html = renderProductCategory('20');
-                    break;
                 case 'product_30':
-                    html = renderProductCategory('30');
-                    break;
                 case 'product_40':
-                    html = renderProductCategory('40');
-                    break;
                 case 'product_50':
-                    html = renderProductCategory('50');
+                    html = renderProductCategory(name.replace('product_', ''));
                     break;
-
-                // NEWS (3 Submenus)
-                case 'news_news':
-                    html = await renderNewsPage('news');
+                case 'community_faq': html = renderCommunityFaq(); break;
+                case 'mypage': html = await renderMyPage(); break;
+                case 'privacy':
+                case 'provision':
+                    html = await renderTermsPage(name);
                     break;
-                case 'news_notice':
-                    html = await renderNewsPage('notice');
-                    break;
-                case 'news_concert':
-                    html = await renderNewsPage('concert');
-                    break;
-
-                // COMMUNITY (5 Submenus)
-                case 'community_review':
-                    html = await renderCommunityReview();
-                    break;
-                case 'community_qna':
-                    html = await renderCommunityQnA();
-                    break;
-                case 'community_faq':
-                    html = renderCommunityFaq();
-                    break;
-                case 'community_movie':
-                    html = renderCommunityMovie();
-                    break;
-                case 'community_music':
-                    html = renderCommunityMusic();
-                    break;
-
-                // SUPPORT (2 Submenus)
-                case 'support_as':
-                    html = await renderSupportAs();
-                    break;
-                case 'support_guitar':
-                    html = renderSupportGuitar();
-                    break;
-
-                // MEMBERSHIP (My Page)
-                case 'mypage':
-                    html = await renderMyPage();
-                    break;
-
-                default:
-                    html = renderHome();
-                    break;
+                default: html = renderHome(); break;
             }
         }
+
+        // 느린 렌더 도중 다른 곳으로 이동했다면 늦게 끝난 화면은 버린다.
+        if (this.currentRoute !== route) return;
 
         if (this.appContent) {
             this.appContent.innerHTML = html;
             attachPageEvents();
+            if (boardContext) {
+                attachBoardEvents(this.appContent, (r, opts = {}) => {
+                    this.navigate(r, opts.replace ? 'replace' : true);
+                    if (!opts.replace) window.scrollTo({ top: 0, behavior: 'smooth' });
+                }, boardContext);
+            }
             if (window.updateActiveNav) {
-                window.updateActiveNav(route);
+                window.updateActiveNav(navRoute);
             }
         }
     }
