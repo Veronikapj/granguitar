@@ -23,8 +23,8 @@ import {
     renderOrderPage,
     attachOrderEvents,
     renderOrderView,
-    renderSearchPage,
 } from './components/shop.js?v=71';
+import { renderSearchPage, attachSearchEvents } from './components/search.js?v=71';
 import { initAuth } from './auth.js?v=71';
 import { BOARDS, ROUTE_TO_BOARD } from './boards.js?v=71';
 import { renderBoardList, renderBoardPost, renderBoardWrite, attachBoardEvents } from './components/board.js?v=71';
@@ -165,7 +165,8 @@ class GranGuitarApp {
                     html = await renderOrderView(params);
                     break;
                 case 'search':
-                    html = await renderSearchPage(params.get('q') || '');
+                    html = await renderSearchPage(params);
+                    shopEvents = attachSearchEvents;
                     break;
                 case 'community_faq': html = renderCommunityFaq(); break;
                 case 'mypage': html = await renderMyPage(); break;

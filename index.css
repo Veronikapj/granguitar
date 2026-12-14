@@ -4034,3 +4034,24 @@ dd.sh-sum-total { color: var(--accent-burgundy); }
 .join-agree-box .terms-chapter { font-size: 0.85rem; margin: 0.6rem 0 0.3rem; }
 .join-agree-box .terms-article { font-size: 0.82rem; margin: 0.4rem 0 0.2rem; }
 .join-agree-all { padding-top: 0.8rem; border-top: 1px solid var(--border-light); font-weight: 600; }
+
+/* 전체검색 */
+.sr-form { display: grid; grid-template-columns: auto 1fr auto; gap: 0.4rem; margin: 1rem 0; }
+.sr-form select, .sr-form input { padding: 0.55rem 0.6rem; border: 1px solid var(--border-gold); border-radius: 4px; font: inherit; font-size: 16px; background: var(--bg-surface); min-width: 0; }
+.sr-group { margin: 1.5rem 0; }
+.sr-group .bd-section-title { display: flex; align-items: baseline; gap: 0.4rem; }
+.sr-more { margin-left: auto; font-size: 0.82rem; font-weight: 400; color: var(--text-muted); text-decoration: none; }
+.sr-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border-gold); }
+.sr-list li { padding: 0.75rem 0; border-bottom: 1px solid var(--border-light); }
+.sr-title { font-weight: 600; color: var(--text-primary); text-decoration: none; }
+.sr-snippet { margin: 0.3rem 0; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5; word-break: break-all; }
+.sr-meta { font-size: 0.78rem; color: var(--text-muted); }
+.sr-page mark { background: #f6e3a8; color: inherit; padding: 0 1px; }
+
+/* 모바일 메뉴 안 검색창 (데스크톱에서는 헤더 검색창 사용) */
+.mobile-search { display: none; }
+@media (max-width: 768px) {
+    .mobile-search { display: flex; gap: 0.4rem; margin: 0 0 0.9rem; padding: 0; }
+    .mobile-search input { flex: 1; min-width: 0; padding: 0.55rem 0.7rem; border: 1px solid var(--border-gold); border-radius: 4px; font: inherit; font-size: 16px; background: var(--bg-surface); }
+    .mobile-search button { padding: 0 0.9rem; border: 1px solid var(--border-gold); border-radius: 4px; background: var(--bg-subtle); cursor: pointer; }
+}

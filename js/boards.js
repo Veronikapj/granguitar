@@ -393,3 +393,33 @@ export async function getMyPosts(uid) {
     }
     return readLocalPosts().filter(p => p.uid === uid).map(p => normalizeNewPost(p.id, p));
 }
+
+// --------------------------------------------------------------------------
+// 전체 게시판 검색 (원본 bbs/search.php: 제목+내용, 비밀글 제외)
+// --------------------------------------------------------------------------
+const plainText = s => String(s || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+
+/**
+ * @param {string} q 검색어 (공백으로 나눈 낱말이 모두 들어간 글)
+ * @param {{field?: 'subject_content'|'subject'|'content'|'author'}} opts
+ * @returns {Promise<Array<{board: string, posts: Array}>>} 결과가 있는 게시판만
+ */
+export async function searchBoards(q, { field = 'subject_content' } = {}) {
+    const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    const out = [];
+    for (const board of Object.keys(BOARDS)) {
+        const { all } = await getAllPosts(board);
+        const posts = all.filter(p => {
+            // 비밀글 본문은 검색하지 않는다 (제목·글쓴이로만 찾을 수 있음)
+            const f = p.secret && (field === 'content' || field === 'subject_content') ? 'subject' : field;
+            const text = (f === 'subject' ? plainText(p.title)
+                : f === 'content' ? plainText(p.content)
+                : f === 'author' ? plainText(p.author)
+                : `${plainText(p.title)} ${plainText(p.content)}`).toLowerCase();
+            return words.every(w => text.includes(w));
+        });
+        if (posts.length) out.push({ board, posts: posts.map(p => ({ ...p, snippet: p.secret ? '' : plainText(p.content) })) });
+    }
+    return out;
+}
