@@ -12,6 +12,7 @@ import {
     logoutUser, 
     getCurrentUser 
 } from '../auth.js?v=71';
+import { loadTerms, renderTermsBody } from './terms.js?v=71';
 
 export function openModal(modalId) {
     const dialog = document.getElementById(modalId);
@@ -163,7 +164,45 @@ export function initAuthModal() {
         });
     }
 
-    function renderJoin() {
+    // 원본처럼 가입 전에 이용약관·개인정보취급방침 동의를 먼저 받는다
+    async function renderJoin() {
+        if (!authContent) return;
+        if (authTabs) authTabs.style.display = 'flex';
+        tabJoin?.classList.add('active');
+        tabLogin?.classList.remove('active');
+        authContent.innerHTML = '<p class="bd-empty">약관을 불러오는 중…</p>';
+        const terms = await loadTerms();
+        if (!tabJoin?.classList.contains('active')) return; // 그새 로그인 탭으로 옮김
+        authContent.innerHTML = `
+            <form id="join-agree-form" class="join-agree" novalidate>
+                <p class="join-agree-intro">회원가입약관 및 개인정보취급방침안내의 내용에 동의하셔야 회원가입 하실 수 있습니다.</p>
+                <section>
+                    <h3 class="join-agree-title">회원가입약관</h3>
+                    <div class="join-agree-box" tabindex="0">${renderTermsBody(terms.provision)}</div>
+                    <label class="bd-check"><input type="checkbox" name="agree1"> 회원가입약관의 내용에 동의합니다.</label>
+                </section>
+                <section>
+                    <h3 class="join-agree-title">개인정보취급방침안내</h3>
+                    <div class="join-agree-box" tabindex="0">${renderTermsBody(terms.privacy)}</div>
+                    <label class="bd-check"><input type="checkbox" name="agree2"> 개인정보취급방침안내의 내용에 동의합니다.</label>
+                </section>
+                <label class="bd-check join-agree-all"><input type="checkbox" name="agreeAll"> 위 내용에 모두 동의합니다.</label>
+                <p class="sh-buy-msg" role="alert" data-agree-msg></p>
+                <button type="submit" class="btn-primary full-width">다음 (회원정보 입력)</button>
+            </form>`;
+        const f = document.getElementById('join-agree-form');
+        f.agreeAll.addEventListener('change', () => { f.agree1.checked = f.agree2.checked = f.agreeAll.checked; });
+        [f.agree1, f.agree2].forEach(c => c.addEventListener('change', () => { f.agreeAll.checked = f.agree1.checked && f.agree2.checked; }));
+        f.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const msg = f.querySelector('[data-agree-msg]');
+            if (!f.agree1.checked) { msg.textContent = '회원가입약관의 내용에 동의하셔야 회원가입 하실 수 있습니다.'; f.agree1.focus(); return; }
+            if (!f.agree2.checked) { msg.textContent = '개인정보취급방침안내의 내용에 동의하셔야 회원가입 하실 수 있습니다.'; f.agree2.focus(); return; }
+            renderJoinForm();
+        });
+    }
+
+    function renderJoinForm() {
         if (!authContent) return;
         if (authTabs) authTabs.style.display = 'flex';
         tabJoin?.classList.add('active');

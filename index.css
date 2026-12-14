@@ -4020,3 +4020,17 @@ dd.sh-sum-total { color: var(--accent-burgundy); }
 @media (min-width: 1024px) {
     .sh-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+/* 회원가입 약관 동의 단계 */
+.join-agree { display: grid; gap: 1rem; }
+.join-agree-intro { margin: 0; font-size: 0.88rem; color: var(--text-secondary); }
+.join-agree-title { margin: 0 0 0.4rem; font-size: 0.95rem; color: var(--text-primary); }
+.join-agree-box {
+    height: 160px; overflow-y: auto; padding: 0.7rem 0.8rem; margin-bottom: 0.4rem;
+    border: 1px solid var(--border-gold); border-radius: 4px; background: var(--bg-subtle);
+    font-size: 0.8rem; line-height: 1.6; color: var(--text-secondary);
+}
+.join-agree-box p { margin: 0 0 0.5rem; }
+.join-agree-box .terms-chapter { font-size: 0.85rem; margin: 0.6rem 0 0.3rem; }
+.join-agree-box .terms-article { font-size: 0.82rem; margin: 0.4rem 0 0.2rem; }
+.join-agree-all { padding-top: 0.8rem; border-top: 1px solid var(--border-light); font-weight: 600; }
