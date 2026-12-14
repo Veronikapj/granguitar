@@ -1,12 +1,10 @@
 {
   "hosting": {
-    "public": ".",
+    "public": "public",
+    "predeploy": [
+      "bash \"$PROJECT_DIR/tools/build_public.sh\""
+    ],
     "ignore": [
-      "firebase.json",
-      "firestore.rules",
-      "firestore.indexes.json",
-      "docs/**",
-      "tools/**",
       "**/.*",
       "**/.*/**",
       "**/node_modules/**"
