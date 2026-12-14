@@ -3,7 +3,11 @@
     "public": ".",
     "ignore": [
       "firebase.json",
+      "firestore.rules",
+      "firestore.indexes.json",
+      "docs/**",
       "**/.*",
+      "**/.*/**",
       "**/node_modules/**"
     ],
     "headers": [
