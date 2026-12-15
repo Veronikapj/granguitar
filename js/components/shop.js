@@ -304,9 +304,7 @@ export async function renderItemPage(itemId) {
                 ${showSpec ? `
                     <div class="sh-spec">
                         <h4 class="bd-section-title">그랑기타 전체스펙</h4>
-                        <img src="images/local_assets/spec_con01.gif" alt="그랑기타 전체스펙 1" loading="lazy">
-                        <img src="images/local_assets/spec_con02.gif" alt="그랑기타 전체스펙 2" loading="lazy">
-                        <img src="images/local_assets/spec_con03.gif" alt="그랑기타 전체스펙 3" loading="lazy">
+                        <img src="images/local_assets/spec_con01.gif" alt="그랑기타 전체스펙" loading="lazy">
                     </div>` : ''}
             </section>
 
